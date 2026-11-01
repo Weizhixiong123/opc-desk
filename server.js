@@ -6,6 +6,7 @@ const auth = require('./lib/auth');
 const service = require('./lib/service');
 const desk = require('./lib/desk');
 const tasks = require('./lib/tasks');
+const bloodPressure = require('./lib/blood-pressure');
 const { ApiError } = service;
 
 const BASE = config.basePath;
@@ -104,6 +105,13 @@ async function handleApi(req, res, route, url) {
   if (!auth.isLoggedIn(req)) throw new ApiError('请先登录', 401);
 
   if (route === '/api/me' && m === 'GET') return sendJson(res, 200, { ok: true, today: today(), settings: desk.getSettings() });
+
+  if (route === '/api/blood-pressure') {
+    if (m === 'GET') return sendJson(res, 200, bloodPressure.listReadings(url.searchParams.get('month') || today().slice(0, 7)));
+    if (m === 'PUT') return sendJson(res, 200, bloodPressure.saveReading(await readJson(req)));
+  }
+  const bpId = route.match(/^\/api\/blood-pressure\/(\d+)$/)?.[1];
+  if (bpId && m === 'DELETE') return sendJson(res, 200, (bloodPressure.deleteReading(Number(bpId)), { ok: true }));
 
   if (route === '/api/settings') {
     if (m === 'GET') return sendJson(res, 200, desk.getSettings());

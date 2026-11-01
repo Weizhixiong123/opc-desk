@@ -254,13 +254,14 @@ $$('[data-shift]').forEach((b) => b.addEventListener('click', () => setPeriod(sh
 $$('[data-period-label]').forEach((b) => b.addEventListener('click', () => setPeriod(state.today.slice(0, 7))));
 
 // ---- 视图 ----
-const VIEWS = ['home', 'tasks', 'ledger', 'entries', 'categories', 'settings'];
+const VIEWS = ['home', 'tasks', 'ledger', 'entries', 'categories', 'settings', 'blood-pressure'];
 function setHead(sub) {
   const s = state.settings;
   const titles = {
     // 总览的标题就是今天；副标题在数据回来后写今天的实际情况
     home: `${dayText(state.today)} ${weekday(state.today)}`,
     tasks: '我的任务',
+    'blood-pressure': '血压记录',
     ledger: '收支日历',
     entries: '流水明细',
     categories: '分类',
@@ -286,7 +287,9 @@ function setView(v) {
 $$('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
 function refresh() {
+  if (state.view === 'home') loadHomeBloodPressure();
   if (state.view === 'home') loadHome();
+  else if (state.view === 'blood-pressure') loadBloodPressure();
   else if (state.view === 'tasks') loadTasksView();
   else if (state.view === 'ledger') loadLedger();
   else if (state.view === 'entries') loadEntries();
@@ -1310,6 +1313,269 @@ $('#f-delete').addEventListener('click', async () => {
   refresh();
 });
 
+// ---- 血压记录 ----
+let bpRows = [];
+let bpRequest = 0;
+const bpPeriods = { morning: '早上', afternoon: '下午' };
+const bpValue = (r) => r ? `${r.systolic} / ${r.diastolic}` : '未记录';
+
+// 两个选择器共用一个中文日历浮层，沿用工作台的主题色。
+let bpPicker = null;
+function shiftBpPickerMonth(month, delta) {
+  const date = new Date(0);
+  date.setUTCFullYear(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + delta, 1);
+  return date.toISOString().slice(0, 7);
+}
+function syncBpPickerLabels() {
+  $('#bp-date-text').textContent = $('#bp-date').value.replaceAll('-', ' / ');
+  $('#bp-month-text').textContent = monthText($('#bp-month').value);
+}
+function closeBpPicker(restoreFocus = false) {
+  if (!bpPicker) return;
+  const trigger = bpPicker.trigger;
+  bpPicker = null;
+  $('#bp-picker').hidden = true;
+  trigger.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) trigger.focus();
+}
+function positionBpPicker() {
+  if (!bpPicker) return;
+  const panel = $('#bp-picker');
+  const rect = bpPicker.trigger.getBoundingClientRect();
+  panel.style.left = `${Math.max(12, Math.min(rect.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 12))}px`;
+  const below = rect.bottom + 8;
+  panel.style.top = `${Math.max(12, below + panel.offsetHeight <= window.innerHeight - 12 ? below : rect.top - panel.offsetHeight - 8)}px`;
+}
+function renderBpPicker(focusValue) {
+  const p = bpPicker;
+  if (!p) return;
+  const panel = $('#bp-picker');
+  const year = p.month.slice(0, 4);
+  const selected = $(`#bp-${p.kind}`).value;
+  const maxMonth = state.today.slice(0, 7);
+  const isMonth = p.mode === 'month';
+  const previous = isMonth ? `${String(Number(year) - 1).padStart(4, '0')}-01` : shiftBpPickerMonth(p.month, -1);
+  const next = isMonth ? `${String(Number(year) + 1).padStart(4, '0')}-01` : shiftBpPickerMonth(p.month, 1);
+  let grid;
+  if (isMonth) {
+    grid = `<div class="picker-months">${Array.from({ length: 12 }, (_, i) => {
+      const month = `${year}-${String(i + 1).padStart(2, '0')}`;
+      return `<button type="button" class="picker-cell ${selected.startsWith(month) ? 'selected' : ''} ${month === maxMonth ? 'today' : ''}" data-pick-month="${month}" aria-label="${monthText(month)}" aria-pressed="${selected.startsWith(month)}" ${month > maxMonth ? 'disabled' : ''}>${i + 1}月</button>`;
+    }).join('')}</div>`;
+  } else {
+    const first = new Date(`${p.month}-01T00:00:00Z`);
+    const offset = (first.getUTCDay() + 6) % 7;
+    const cells = Math.ceil((offset + lastDay(p.month)) / 7) * 7;
+    grid = `<div class="picker-week" aria-hidden="true">${[...'一二三四五六日'].map((d) => `<span>${d}</span>`).join('')}</div><div class="picker-days">${Array.from({ length: cells }, (_, i) => {
+      const date = new Date(first.getTime() + (i - offset) * 864e5).toISOString().slice(0, 10);
+      return `<button type="button" class="picker-cell ${date.startsWith(p.month) ? '' : 'other'} ${date === state.today ? 'today' : ''} ${date === selected ? 'selected' : ''}" data-pick-date="${date}" aria-label="${date.slice(0, 4)}年${Number(date.slice(5, 7))}月${Number(date.slice(8))}日" aria-pressed="${date === selected}" ${date === state.today ? 'aria-current="date"' : ''} ${date > state.today || date < '0001-01-01' ? 'disabled' : ''}>${Number(date.slice(8))}</button>`;
+    }).join('')}</div>`;
+  }
+  panel.setAttribute('aria-label', p.kind === 'date' ? '选择记录日期' : '选择历史月份');
+  panel.innerHTML = `<div class="picker-head"><button type="button" class="picker-arrow" data-picker-nav="${previous}" aria-label="${isMonth ? '上一年' : '上个月'}" ${previous < '0001-01' ? 'disabled' : ''}>${icon('left')}</button><button type="button" class="picker-title" data-picker-mode aria-label="${isMonth ? '当前年份' : '选择月份'}">${isMonth ? `${year}年` : monthText(p.month)}</button><button type="button" class="picker-arrow" data-picker-nav="${next}" aria-label="${isMonth ? '下一年' : '下个月'}" ${next > maxMonth ? 'disabled' : ''}>${icon('right')}</button></div>${grid}<div class="picker-foot"><span>${p.kind === 'date' ? '选择测量日期' : '按月查看记录'}</span><button type="button" data-picker-current>${p.kind === 'date' ? '今天' : '本月'}</button><button type="button" data-picker-close>关闭</button></div>`;
+  positionBpPicker();
+  if (focusValue) panel.querySelector(`[data-pick-date="${focusValue}"], [data-pick-month="${focusValue}"]`)?.focus();
+}
+function commitBpPicker(value) {
+  const input = $(`#bp-${bpPicker.kind}`);
+  input.value = value;
+  closeBpPicker(true);
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+$$('[data-bp-picker]').forEach((trigger) => trigger.addEventListener('click', () => {
+  if (bpPicker?.trigger === trigger) return closeBpPicker(true);
+  closeBpPicker();
+  const kind = trigger.dataset.bpPicker;
+  const value = $(`#bp-${kind}`).value;
+  bpPicker = { trigger, kind, mode: kind, month: value.slice(0, 7) };
+  trigger.setAttribute('aria-expanded', 'true');
+  $('#bp-picker').hidden = false;
+  renderBpPicker(value);
+}));
+$('#bp-picker').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled || !bpPicker) return;
+  if (b.hasAttribute('data-picker-close')) return closeBpPicker(true);
+  if (b.hasAttribute('data-picker-current')) return commitBpPicker(bpPicker.kind === 'date' ? state.today : state.today.slice(0, 7));
+  if (b.dataset.pickDate) return commitBpPicker(b.dataset.pickDate);
+  if (b.dataset.pickMonth) {
+    if (bpPicker.kind === 'month') return commitBpPicker(b.dataset.pickMonth);
+    bpPicker.month = b.dataset.pickMonth;
+    bpPicker.mode = 'date';
+    return renderBpPicker(`${bpPicker.month}-01`);
+  }
+  if (b.dataset.pickerNav) bpPicker.month = b.dataset.pickerNav;
+  else if (b.hasAttribute('data-picker-mode') && bpPicker.kind === 'date') bpPicker.mode = bpPicker.mode === 'date' ? 'month' : 'date';
+  renderBpPicker();
+  // 重绘后把焦点留在浮层中，方便继续用键盘翻页。
+  if (b.hasAttribute('data-picker-mode')) $('[data-picker-mode]', $('#bp-picker')).focus();
+  else if (b.hasAttribute('data-picker-nav')) {
+    const arrows = $$('.picker-arrow', $('#bp-picker'));
+    arrows[b.getAttribute('aria-label').startsWith('上') ? 0 : 1].focus();
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (bpPicker && !e.target.closest('#bp-picker, [data-bp-picker]')) closeBpPicker();
+});
+document.addEventListener('focusin', (e) => {
+  if (bpPicker && !e.target.closest('#bp-picker, [data-bp-picker]')) closeBpPicker();
+});
+document.addEventListener('keydown', (e) => {
+  if (!bpPicker) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeBpPicker(true); return; }
+  const b = e.target.closest('[data-pick-date], [data-pick-month]');
+  const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: bpPicker.mode === 'date' ? -7 : -3, ArrowDown: bpPicker.mode === 'date' ? 7 : 3 }[e.key];
+  if (!b || !delta) return;
+  e.preventDefault();
+  if (b.dataset.pickDate) {
+    const date = new Date(`${b.dataset.pickDate}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + delta);
+    const value = date.toISOString().slice(0, 10);
+    if (value > state.today || value < '0001-01-01') return;
+    bpPicker.month = value.slice(0, 7);
+    renderBpPicker(value);
+  } else {
+    const value = shiftBpPickerMonth(b.dataset.pickMonth, delta);
+    if (value > state.today.slice(0, 7) || value < '0001-01') return;
+    bpPicker.month = value;
+    renderBpPicker(value);
+  }
+});
+window.addEventListener('resize', positionBpPicker);
+document.addEventListener('scroll', positionBpPicker, true);
+
+async function loadHomeBloodPressure() {
+  const el = $('#bp-home-today');
+  try {
+    const rows = await api(`/blood-pressure?month=${state.today.slice(0, 7)}`);
+    el.innerHTML = Object.entries(bpPeriods).map(([period, label]) => {
+      const r = rows.find((r) => r.date === state.today && r.period === period);
+      return `<button data-bp-open="${period}"><small>${label}</small><b class="n">${bpValue(r)}</b></button>`;
+    }).join('');
+  } catch (err) { el.textContent = `加载失败：${err.message}`; }
+}
+
+function bpForm(period) {
+  const r = bpRows.find((r) => r.date === $('#bp-date').value && r.period === period);
+  return `<form class="bp-form" data-bp-period="${period}">
+    <div class="row-between"><h2>${bpPeriods[period]}</h2><span class="muted">${r ? '已记录 · 可修改' : '未记录'}</span></div>
+    <div class="bp-numbers">
+      <label class="field col">高压（收缩压）<input class="inp n" name="systolic" type="number" inputmode="numeric" min="1" max="400" step="1" value="${r?.systolic ?? ''}" required><small>mmHg</small></label>
+      <label class="field col">低压（舒张压）<input class="inp n" name="diastolic" type="number" inputmode="numeric" min="1" max="400" step="1" value="${r?.diastolic ?? ''}" required><small>mmHg</small></label>
+    </div>
+    <label class="field col">心率（次/分，选填）<input class="inp n" name="pulse" type="number" inputmode="numeric" min="1" max="300" step="1" value="${r?.pulse ?? ''}"></label>
+    <label class="field col">备注（选填）<input class="inp" name="note" maxlength="500" placeholder="例如：测量时间、当天感受" value="${esc(r?.note || '')}"></label>
+    <p class="err" role="alert"></p>
+    <div class="row-between"><button class="btn dark" type="submit">${r ? '保存修改' : `保存${bpPeriods[period]}记录`}</button>${r ? `<button class="btn danger" type="button" data-bp-delete="${r.id}">删除</button>` : ''}</div>
+  </form>`;
+}
+
+function renderBpHistory() {
+  const month = $('#bp-month').value;
+  const days = Math.min(lastDay(month), month === state.today.slice(0, 7) ? Number(state.today.slice(8)) : month > state.today.slice(0, 7) ? 0 : 31);
+  const complete = new Set(bpRows.filter((r) => bpRows.some((x) => x.date === r.date && x.period !== r.period)).map((r) => r.date)).size;
+  $('#bp-count').textContent = `本月已记 ${bpRows.length} 次，${complete} 天早上和下午均已记录`;
+  $('#bp-history').innerHTML = days ? `<table><thead><tr><th scope="col">日期</th><th scope="col">早上</th><th scope="col">下午</th></tr></thead><tbody>${Array.from({ length: days }, (_, i) => {
+    const date = `${month}-${String(days - i).padStart(2, '0')}`;
+    return `<tr><th scope="row">${dayText(date)}${date === state.today ? ' · 今天' : ''}</th>${Object.keys(bpPeriods).map((p) => {
+      const r = bpRows.find((r) => r.date === date && r.period === p);
+      return `<td><button data-bp-date="${date}" data-bp-slot="${p}" aria-label="${date} ${bpPeriods[p]} ${r ? '修改记录' : '补记'}"><b class="n">${bpValue(r)}</b>${r?.pulse ? `<small>心率 ${r.pulse}</small>` : ''}${r?.note ? `<small>${esc(r.note)}</small>` : ''}</button></td>`;
+    }).join('')}</tr>`;
+  }).join('')}</tbody></table>` : '<p class="empty">这个月还没有记录。</p>';
+}
+
+async function loadBloodPressure() {
+  syncBpPickerLabels();
+  const request = ++bpRequest;
+  const month = $('#bp-month').value;
+  $('#bp-error').textContent = '';
+  $('#bp-forms').inert = true;
+  $('#bp-history').inert = true;
+  try {
+    const rows = await api(`/blood-pressure?month=${encodeURIComponent(month)}`);
+    if (request !== bpRequest) return;
+    bpRows = rows;
+    $('#bp-forms').innerHTML = Object.keys(bpPeriods).map(bpForm).join('');
+    renderBpHistory();
+  } catch (err) {
+    if (request !== bpRequest) return;
+    $('#bp-forms').innerHTML = '';
+    $('#bp-history').textContent = '';
+    $('#bp-count').textContent = '';
+    $('#bp-error').textContent = `加载失败：${err.message}，请重新选择日期或刷新页面重试。`;
+  } finally {
+    if (request === bpRequest) {
+      $('#bp-forms').inert = false;
+      $('#bp-history').inert = false;
+    }
+  }
+}
+
+$('#bp-date').addEventListener('change', () => {
+  if (!$('#bp-date').value || !$('#bp-date').checkValidity()) return;
+  $('#bp-month').value = $('#bp-date').value.slice(0, 7);
+  loadBloodPressure();
+});
+$('#bp-month').addEventListener('change', () => {
+  if (!$('#bp-month').value || !$('#bp-month').checkValidity()) return;
+  $('#bp-date').value = $('#bp-month').value === state.today.slice(0, 7) ? state.today : `${$('#bp-month').value}-01`;
+  loadBloodPressure();
+});
+$('#bp-today').addEventListener('click', () => {
+  $('#bp-date').value = state.today;
+  $('#bp-month').value = state.today.slice(0, 7);
+  loadBloodPressure();
+});
+$('#bp-home-today').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-bp-open]');
+  if (!b) return;
+  $('#bp-date').value = state.today;
+  $('#bp-month').value = state.today.slice(0, 7);
+  setView('blood-pressure');
+});
+$('#bp-history').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bp-date]');
+  if (!b) return;
+  $('#bp-date').value = b.dataset.bpDate;
+  syncBpPickerLabels();
+  $('#bp-forms').innerHTML = Object.keys(bpPeriods).map(bpForm).join('');
+  $(`[data-bp-period="${b.dataset.bpSlot}"] input`).focus();
+});
+$('#bp-forms').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const body = { ...Object.fromEntries(new FormData(form)), date: $('#bp-date').value, period: form.dataset.bpPeriod };
+  const button = $('button[type="submit"]', form);
+  button.disabled = true;
+  $('.err', form).textContent = '';
+  try {
+    const saved = await api('/blood-pressure', { method: 'PUT', body });
+    // 切换日期期间请求完成时，不覆盖新日期的表单。
+    if ($('#bp-date').value === saved.date && form.isConnected) {
+      bpRows = bpRows.filter((r) => r.id !== saved.id).concat(saved);
+      form.outerHTML = bpForm(saved.period);
+      renderBpHistory();
+    }
+    toast(`已保存${bpPeriods[saved.period]}血压`);
+  } catch (err) { $('.err', form).textContent = err.message; }
+  finally { button.disabled = false; }
+});
+$('#bp-forms').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-bp-delete]');
+  if (!b) return;
+  const r = bpRows.find((r) => r.id === Number(b.dataset.bpDelete));
+  if (!r || !await ask({ title: '删除这次血压记录？', text: `${r.date} ${bpPeriods[r.period]}：${bpValue(r)} mmHg，删除后不能恢复。`, okText: '删除', danger: true })) return;
+  b.disabled = true;
+  try {
+    await api(`/blood-pressure/${r.id}`, { method: 'DELETE' });
+    bpRows = bpRows.filter((x) => x.id !== r.id);
+    if ($('#bp-date').value === r.date) b.closest('form').outerHTML = bpForm(r.period);
+    renderBpHistory();
+    toast('已删除记录');
+  } catch (err) { toast(err.message); }
+  finally { b.disabled = false; }
+});
+
 // ---- 启动 ----
 async function boot() {
   let me;
@@ -1319,6 +1585,9 @@ async function boot() {
     return; // 未登录时 api() 已切到登录页
   }
   state.today = me.today;
+  $('#bp-date').value = me.today;
+  $('#bp-date').max = me.today;
+  $('#bp-month').value = me.today.slice(0, 7);
   state.settings = me.settings;
   if (!state.period) state.period = me.today.slice(0, 7);
   $$('[data-period-label]').forEach((el) => (el.textContent = monthText(state.period)));

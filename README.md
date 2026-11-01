@@ -21,6 +21,12 @@
 
 ## 本地运行
 
+### 血压记录
+
+在侧栏或手机底部进入「血压记录」，选择日期，分别保存早上、下午的高压（收缩压）和低压（舒张压），单位为 mmHg；心率和备注可选填。支持补记、修改、删除和按月查看历史，总览显示当天两个时段的记录。每个日期、每个时段保留一条记录，再次保存会更新原记录。数据随现有 SQLite 数据库一起保存和备份，需登录后访问。
+
+接口：`GET /api/blood-pressure?month=YYYY-MM`、`PUT /api/blood-pressure`（`{ date, period: "morning" | "afternoon", systolic, diastolic, pulse?, note? }`）、`DELETE /api/blood-pressure/:id`。本功能仅记录测量值，不提供诊断或用药建议；数值范围校验仅用于检查输入格式。
+
 ```bash
 cp .env.example .env   # 默认密码 dev，端口 3010
 npm run dev

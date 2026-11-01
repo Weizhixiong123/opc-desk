@@ -18,6 +18,7 @@
   <!-- 图标：线性风格，全站共用 -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/><path d="M3 12h5l2-4 4 8 2-4h5"/></symbol>
       <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M12 20V11"/><path d="M12 11C12 7 9 4.5 5 4.5c0 4 2.5 6.5 7 6.5z"/><path d="M12 13c0-4 3-6.5 7-6.5 0 4-2.5 6.5-7 6.5z"/></symbol>
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
       <symbol id="i-task" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
@@ -65,6 +66,9 @@
 
       <button class="nav" data-view="home"><svg class="ic"><use href="#i-home"/></svg>总览</button>
       <button class="nav" data-view="tasks"><svg class="ic"><use href="#i-task"/></svg>我的任务<span class="nav-count" id="nav-task-count"></span></button>
+
+      <div class="nav-group">健康</div>
+      <button class="nav" data-view="blood-pressure"><svg class="ic"><use href="#i-heart"/></svg>血压记录</button>
 
       <div class="nav-group">记账</div>
       <button class="nav" data-view="ledger"><svg class="ic"><use href="#i-cal"/></svg>收支日历</button>
@@ -154,6 +158,12 @@
           </form>
         </div>
 
+        <div class="card bp-home">
+          <div class="row-between"><h2>今日血压</h2><button class="link-text" data-view="blood-pressure">记录 / 查看</button></div>
+          <div id="bp-home-today" class="bp-today"><span class="muted">正在加载…</span></div>
+          <p class="hint">高压 / 低压 · mmHg</p>
+        </div>
+
         <div class="card recent-card">
           <div class="row-between"><h2>最近流水</h2><button class="link-text" data-view="entries">全部流水</button></div>
           <div id="home-recent"></div>
@@ -171,6 +181,25 @@
       </section>
 
       <!-- ===== 我的任务 ===== -->
+      <section id="view-blood-pressure" class="view bp-view" hidden>
+        <div class="card">
+          <div class="row-between wrap">
+            <h2>每天两次，留好记录</h2>
+            <div class="field"><span id="bp-date-label">记录日期</span><input id="bp-date" type="hidden"><button id="bp-date-trigger" class="btn picker-trigger" type="button" data-bp-picker="date" aria-haspopup="dialog" aria-expanded="false" aria-controls="bp-picker" aria-labelledby="bp-date-label bp-date-text"><span id="bp-date-text"></span><svg class="ic"><use href="#i-sched"/></svg></button></div>
+            <button class="btn" id="bp-today">回到今天</button>
+          </div>
+          <p class="hint">按血压计显示的数值填写。同一天的同一时段再次保存，会更新原记录。</p>
+          <div class="bp-forms" id="bp-forms"></div>
+          <p id="bp-error" class="err" role="alert"></p>
+        </div>
+        <div class="card">
+          <div class="row-between wrap"><h2>历史记录</h2><div class="field"><span id="bp-month-label">月份</span><input id="bp-month" type="hidden"><button id="bp-month-trigger" class="btn picker-trigger" type="button" data-bp-picker="month" aria-haspopup="dialog" aria-expanded="false" aria-controls="bp-picker" aria-labelledby="bp-month-label bp-month-text"><span id="bp-month-text"></span><svg class="ic"><use href="#i-sched"/></svg></button></div></div>
+          <p id="bp-count" class="hint"></p>
+          <p class="hint">高压 / 低压单位：mmHg；心率单位：次/分。点击记录可修改或补记。</p>
+          <div id="bp-history" class="bp-history"></div>
+        </div>
+      </section>
+
       <section id="view-tasks" class="view tasks-view" hidden>
         <div class="card tasks-main">
           <div class="seg" id="task-filter">
@@ -367,6 +396,7 @@
 
     <button class="fab" data-add aria-label="记一笔"><svg class="ic"><use href="#i-plus"/></svg></button>
     <nav class="tabbar">
+      <button data-view="blood-pressure"><svg class="ic"><use href="#i-heart"/></svg>血压</button>
       <button data-view="home"><svg class="ic"><use href="#i-home"/></svg>总览</button>
       <button data-view="tasks"><svg class="ic"><use href="#i-task"/></svg>任务</button>
       <button data-view="ledger"><svg class="ic"><use href="#i-cal"/></svg>收支</button>
@@ -442,6 +472,7 @@
   </div>
 
   <div id="toast" class="toast" role="status"></div>
+  <div id="bp-picker" class="date-picker" role="dialog" aria-label="选择日期" hidden></div>
 
   <script>window.BASE = '__BASE__';</script>
   <script src="__BASE__/app.js"></script>
