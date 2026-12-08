@@ -1074,6 +1074,10 @@ function drawBars(el, cols, { yFmt = (v) => String(v), sel = -1, onPick } = {}) 
   const ticks = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
   for (const v of [hi, lo]) if (ticks.every((t) => Math.abs(y(t) - y(v)) >= 22)) ticks.push(v);
+  const slot = plotW / cols.length;
+  const bw = Math.max(2, Math.min(28, slot * 0.66));
+  let g = '';
+  let hits = '';
   for (const v of ticks) {
     g += svgNS('line', { class: v === 0 ? 'base' : 'grid', x1: padL, x2: W - padR, y1: y(v), y2: y(v) });
     g += svgNS('text', { class: 'tick', x: padL - 6, y: y(v) + 4, 'text-anchor': 'end' }, esc(yFmt(v)));
