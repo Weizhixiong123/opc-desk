@@ -8,7 +8,7 @@ const state = {
   today: '',
   period: '', // YYYY-MM，收支日历、流水、分类共用
   view: 'home',
-  settings: { name: '', title: '一人公司', motto: '', accent: '#a3e36b', hideAmt: false },
+  settings: { name: '', title: '一人公司', motto: '', accent: '#1d3557', hideAmt: false },
   entryType: '',
   keyword: '',
   dayFilter: '',
@@ -193,9 +193,11 @@ $('#logout').addEventListener('click', async () => {
 $$('[data-soon]').forEach((b) => b.addEventListener('click', () => toast(`「${b.dataset.soon}」还在开发`)));
 
 // ---- 个人资料、主题色 ----
+// [颜色, 名字, CSS 里 data-theme 的值]；颜色和服务器 lib/desk.js 的 ACCENTS 一一对应
+const THEMES = [['#1d3557', '墨蓝', 'ink'], ['#1f5c4a', '松绿', 'pine'], ['#4b3a78', '黛紫', 'plum'], ['#7c4a1e', '赭石', 'ochre']];
 function applySettings() {
   const s = state.settings;
-  document.documentElement.style.setProperty('--accent', s.accent);
+  document.documentElement.dataset.theme = (THEMES.find((t) => t[0] === s.accent) || THEMES[0])[2];
   const initial = (s.name || '我').trim().slice(0, 1).toUpperCase();
   // 有头像用图片，没有就显示名字首字母
   $$('[data-avatar]').forEach((el) => {
@@ -1632,14 +1634,13 @@ $('#view-categories').addEventListener('click', async (e) => {
 });
 
 // ---- 设置 ----
-const SWATCHES = [['#a3e36b', '嫩芽绿'], ['#7fd1b0', '薄荷绿'], ['#f2c14e', '暖阳黄'], ['#9cc3ff', '天空蓝']];
 function renderSettings() {
   const s = state.settings;
   for (const [id, key] of [['#s-name', 'name'], ['#s-title', 'title'], ['#s-motto', 'motto']]) {
     if (document.activeElement !== $(id)) $(id).value = s[key] || '';
   }
-  $('#swatches').innerHTML = SWATCHES.map(
-    ([hex, label]) => `<button style="background:${hex}" class="${hex === s.accent ? 'on' : ''}" data-accent="${hex}" aria-label="${label}" aria-pressed="${hex === s.accent}"></button>`
+  $('#swatches').innerHTML = THEMES.map(
+    ([hex, label]) => `<button style="background:${hex}" class="${hex === s.accent ? 'on' : ''}" data-accent="${hex}" title="${label}" aria-label="${label}" aria-pressed="${hex === s.accent}"></button>`
   ).join('');
   $('#s-hide').setAttribute('aria-checked', String(Boolean(s.hideAmt)));
 

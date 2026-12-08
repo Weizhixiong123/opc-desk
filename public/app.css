@@ -56,6 +56,16 @@
   }
 }
 
+/* 主题色：设置里四选一，换的是整站主色和总览深色块上的高亮 */
+[data-theme="pine"]  { --dark: #1f5c4a; --panel: #1f5c4a; --nav-on: #e4f0eb; --accent: #f2c14e; --accent-ink: #2a1f05; }
+[data-theme="plum"]  { --dark: #4b3a78; --panel: #4b3a78; --nav-on: #ece8f5; --accent: #ffc861; --accent-ink: #2a1f05; }
+[data-theme="ochre"] { --dark: #7c4a1e; --panel: #7c4a1e; --nav-on: #f4ebe2; --accent: #ffd9a0; --accent-ink: #2e1a08; }
+@media (prefers-color-scheme: dark) {
+  [data-theme="pine"]  { --dark: #8fcfb6; --dark-ink: #0c241c; --panel: #173d32; --nav-on: #1a2f29; }
+  [data-theme="plum"]  { --dark: #bfb0ea; --dark-ink: #1c1433; --panel: #2f2550; --nav-on: #262038; }
+  [data-theme="ochre"] { --dark: #e8b98c; --dark-ink: #2e1a08; --panel: #4a2e14; --nav-on: #2f241b; }
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
@@ -229,7 +239,7 @@ h2 { font-size: 15px; font-weight: 700; letter-spacing: -.005em; }
   font-size: 14px; font-weight: 700;
 }
 .start-btn { background: var(--accent); color: var(--accent-ink); }
-.stop-btn { background: #ffffff; color: #1d3557; }
+.stop-btn { background: #ffffff; color: var(--panel); }
 .start-btn .ic, .stop-btn .ic { width: 15px; height: 15px; fill: currentColor; stroke: none; }
 .live { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t-muted); }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
@@ -496,7 +506,7 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 .profile-row small { font-size: 13px; color: var(--muted); }
 .swatches { display: flex; gap: 10px; }
 .swatches button { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--line-2); }
-.swatches button.on { border-color: var(--dark); }
+.swatches button.on { box-shadow: 0 0 0 2px var(--dark); }
 .pref-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--soft-2); margin-top: 6px; }
 .pref-row > span { flex: 1; min-width: 0; }
 .pref-row b { display: block; font-weight: 600; }
