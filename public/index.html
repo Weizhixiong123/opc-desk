@@ -28,6 +28,7 @@
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></symbol>
       <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 12.5v5M10 14h3a1 1 0 0 1 0 2h-2a1 1 0 0 0 0 2h3"/></symbol>
       <symbol id="i-list" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+      <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol>
       <symbol id="i-pie" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></symbol>
       <symbol id="i-plus-c" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></symbol>
       <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
@@ -74,6 +75,9 @@
       <button class="nav" data-view="ledger"><svg class="ic"><use href="#i-cal"/></svg>收支日历</button>
       <button class="nav" data-view="entries"><svg class="ic"><use href="#i-list"/></svg>流水明细</button>
       <button class="nav" data-view="categories"><svg class="ic"><use href="#i-pie"/></svg>分类</button>
+
+      <div class="nav-group">闲鱼</div>
+      <button class="nav" data-view="xianyu"><svg class="ic"><use href="#i-trend"/></svg>闲鱼利润</button>
 
       <div class="nav-group">即将上线</div>
       <button class="nav soon" data-soon="项目空间">项目空间</button>
@@ -147,6 +151,15 @@
             <span class="daily-head"><small>每天收支</small><span class="legend"><span><i class="ln inc"></i>收入</span><span><i class="ln exp"></i>支出</span></span></span>
             <span class="daily" id="home-daily"></span>
           </span>
+        </button>
+
+        <button class="card xy-home" data-view="xianyu" aria-label="打开闲鱼利润">
+          <span class="month-head"><b>闲鱼利润</b><span class="link-text">查看明细</span></span>
+          <span class="xy-home-body">
+            <span><small>今日利润</small><b class="n" id="xyh-today">—</b><small id="xyh-today-sub"></small></span>
+            <span><small>本月利润</small><b class="n" id="xyh-month">—</b><small id="xyh-month-sub"></small></span>
+          </span>
+          <span class="hint" id="xyh-sync">正在加载…</span>
         </button>
 
         <div class="card tasks-card">
@@ -287,6 +300,55 @@
           <div class="card big-card">
             <h2>本月大额流水</h2>
             <div id="big-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 闲鱼利润 ===== -->
+      <section id="view-xianyu" class="view xy-view" hidden>
+        <div class="lsum">
+          <div class="sum-strip">
+            <div class="sum-cell net"><span>本月利润</span><b class="mid n" id="xy-profit"></b></div>
+            <div class="sum-cell"><span>收入</span><b class="mid n inc" id="xy-revenue"></b></div>
+            <div class="sum-cell"><span>成本</span><b class="mid n" id="xy-cost"></b></div>
+            <div class="sum-cell"><span>订单</span><b class="mid n" id="xy-orders"></b></div>
+          </div>
+          <div class="month-switch" data-month-switch>
+            <button data-shift="-1" aria-label="上个月"><svg class="ic"><use href="#i-left"/></svg></button>
+            <button data-period-label title="回到本月"></button>
+            <button data-shift="1" aria-label="下个月"><svg class="ic"><use href="#i-right"/></svg></button>
+          </div>
+        </div>
+        <div class="lbody">
+          <div class="card cal-card">
+            <div class="row-between card-head wrap">
+              <div class="title-line"><h2>每日利润</h2><span class="muted" id="xy-sync"></span><button class="link-text" id="xy-sync-btn">立即同步</button></div>
+              <span class="legend"><span><i class="sq inc"></i>盈利</span><span><i class="sq loss"></i>亏损</span><span>单位：元</span></span>
+            </div>
+            <div class="weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+            <div class="cal" id="xy-cal"></div>
+          </div>
+          <div class="ledger-side">
+            <aside class="card day-card" id="xy-day-card">
+              <div class="title-line"><h2 id="xy-day-date"></h2><span class="muted" id="xy-day-week"></span></div>
+              <div class="day-profit" id="xy-day-profit"><span id="xy-day-label">当日利润</span><b class="n" id="xy-day-net"></b></div>
+              <div class="day-tiles">
+                <div class="tile inc"><span>当日收入</span><b class="n" id="xy-day-rev"></b></div>
+                <div class="tile"><span>当日成本</span><b class="n" id="xy-day-cost"></b></div>
+              </div>
+              <div class="sec-label" id="xy-day-count"></div>
+              <div class="day-list" id="xy-day-list"></div>
+            </aside>
+          </div>
+        </div>
+        <div class="lbottom">
+          <div class="card big-card">
+            <div class="row-between"><h2>按商品</h2><span class="muted" id="xy-margin"></span></div>
+            <div class="xy-list" id="xy-products"></div>
+          </div>
+          <div class="card big-card">
+            <h2>亏损 / 待核对</h2>
+            <div class="xy-list" id="xy-issues"></div>
           </div>
         </div>
       </section>

@@ -110,7 +110,7 @@ h2 { font-size: 15px; font-weight: 800; }
 .picker-foot button { padding: 5px 8px; font-size: 13px; border-radius: 7px; color: var(--dark); font-weight: 600; }
 .picker-foot span { font-size: 12px; color: var(--muted); }
 @media (min-width: 700px) { .bp-forms { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1100px) { .bp-home { grid-area: health; } }
+@media (min-width: 1100px) { .bp-home { grid-area: health; } .xy-home { grid-area: xy; } }
 .muted { color: var(--faint); font-size: 13px; }
 .hint { font-size: 12px; color: var(--faint); margin: 4px 0 0; }
 .err { color: var(--red); font-size: 13px; min-height: 1.4em; margin: 0; }
@@ -522,6 +522,7 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
   .sum-cell { border-top: 0; }
   .sum-cell + .sum-cell { border-left: 1px solid var(--soft-2); }
   .sum-cell.net { grid-column: auto; }
+  .xy-view .sum-strip { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
   .lsum .mid { font-size: 22px; }
   .day { min-height: 76px; padding: 7px 10px 6px; border-radius: 10px; }
   .day.sel { padding: 6px 9px 5px; }
@@ -569,7 +570,7 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 
   .home {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(300px, .95fr); gap: 16px; align-items: start;
-    grid-template-areas: "today today month" "health health month" "tasks recent soon";
+    grid-template-areas: "today today month" "health xy month" "tasks recent soon";
   }
   .tasks-card { grid-area: tasks; align-self: stretch; }
   #view-tasks:not([hidden]) { grid-template-columns: minmax(0, 1fr) 340px; }
@@ -621,7 +622,8 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 
   /* 收支日历：日历格平分高度，右侧详情同高 */
   /* 日历格子保持正常大小；剩下的高度给下面的「每天收支」和「大额流水」 */
-  #view-ledger:not([hidden]) { display: flex; }
+  #view-ledger:not([hidden]), #view-xianyu:not([hidden]) { display: flex; }
+  .xy-view .big-card .xy-list { flex: 1; min-height: 0; max-height: none; }
   .lbottom { flex: 1; min-height: 280px; }
   .lbottom > .card { min-height: 0; }
   .daily-card .daily { flex: 1; min-height: 0; }
@@ -696,3 +698,20 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 @keyframes rise { from { transform: translateY(20px); opacity: 0; } }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---- 闲鱼利润 ---- */
+.xy-home { text-align: left; color: var(--ink); gap: 12px; align-items: stretch; }
+.xy-home:hover { border-color: var(--pale); }
+.xy-home:hover .link-text { text-decoration: underline; }
+.xy-home > span { display: block; }
+.xy-home-body { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 10px 0; border-top: 1px solid var(--soft-2); border-bottom: 1px solid var(--soft-2); }
+.xy-home-body small { display: block; font-size: 12px; color: var(--faint); }
+.xy-home-body b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--green); }
+.xy-home-body b.neg-text { color: var(--red); }
+.xy-view .sum-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sq.loss { background: var(--red); }
+.day .di.neg-text { color: var(--red); }
+.row-ic.loss { background: var(--red-soft); color: var(--red); }
+.xy-list .row-item:last-child { border-bottom: 0; }
+.xy-list .row-main:hover b { text-decoration: none; }
+@media (min-width: 1100px) { .xy-list { max-height: 360px; overflow-y: auto; } }

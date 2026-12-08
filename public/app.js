@@ -254,7 +254,7 @@ $$('[data-shift]').forEach((b) => b.addEventListener('click', () => setPeriod(sh
 $$('[data-period-label]').forEach((b) => b.addEventListener('click', () => setPeriod(state.today.slice(0, 7))));
 
 // ---- 视图 ----
-const VIEWS = ['home', 'tasks', 'ledger', 'entries', 'categories', 'settings', 'blood-pressure'];
+const VIEWS = ['home', 'tasks', 'ledger', 'entries', 'categories', 'settings', 'blood-pressure', 'xianyu'];
 function setHead(sub) {
   const s = state.settings;
   const titles = {
@@ -265,6 +265,7 @@ function setHead(sub) {
     ledger: '收支日历',
     entries: '流水明细',
     categories: '分类',
+    xianyu: '闲鱼利润',
     settings: '设置',
   };
   $('#head-title').textContent = titles[state.view];
@@ -288,12 +289,14 @@ $$('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dat
 
 function refresh() {
   if (state.view === 'home') loadHomeBloodPressure();
+  if (state.view === 'home') loadHomeXianyu();
   if (state.view === 'home') loadHome();
   else if (state.view === 'blood-pressure') loadBloodPressure();
   else if (state.view === 'tasks') loadTasksView();
   else if (state.view === 'ledger') loadLedger();
   else if (state.view === 'entries') loadEntries();
   else if (state.view === 'categories') loadCategoriesView();
+  else if (state.view === 'xianyu') loadXianyu();
   else renderSettings();
 }
 
@@ -957,6 +960,216 @@ function renderDay() {
     : '<li class="muted">本月还没有支出</li>';
 }
 $('#day-add').addEventListener('click', () => openSheet(null, { date: state.selDay }));
+
+// ---- 闲鱼利润 ----
+// 服务器每小时从卡速售、闲管家同步一次；利润 = 闲鱼实付 − 闲鱼退款 − 卡速售成本 − 手续费
+const xy = { data: null, selDay: '' };
+const signed = (c) => (c > 0 ? `+${money(c)}` : money(c));
+const marginText = (t) => (t.revenue > 0 ? `${((t.profit / t.revenue) * 100).toFixed(1)}%` : '—');
+function syncText(d) {
+  if (!d.configured) return '还没有配置卡速售 / 闲管家接口';
+  if (d.running) return '正在同步…';
+  const s = d.sync;
+  if (!s) return '还没有同步过';
+  if (!s.ok) return `同步失败：${s.error}`;
+  const t = new Date(s.at);
+  const date = t.toLocaleDateString('sv-SE');
+  const when = `${date === state.today ? '今天' : dayText(date)} ${t.toTimeString().slice(0, 5)}`;
+  return `同步于 ${when}${s.error ? `（${s.error}）` : ''}`;
+}
+function addUp(rows) {
+  const t = { orders: 0, refunds: 0, revenue: 0, cost: 0, fee: 0, profit: 0 };
+  for (const o of rows) {
+    t.orders++;
+    if (o.refunded > 0) t.refunds++;
+    t.revenue += o.revenue;
+    t.cost += o.cost;
+    t.fee += o.fee;
+    t.profit += o.profit;
+  }
+  return t;
+}
+function xyRow(title, sub, amount) {
+  const up = amount >= 0;
+  return `<div class="row-item"><div class="row-main">
+    <span class="row-ic ${up ? 'inc' : 'loss'}">${icon(up ? 'up' : 'down')}</span>
+    <span class="row-text"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+    <span class="row-amt n ${up ? 'inc' : 'neg-text'}">${signed(amount)}</span>
+  </div></div>`;
+}
+function orderSub(o) {
+  const parts = [o.order_no || '没有闲鱼订单号'];
+  if (!o.matched) parts.push('没查到闲鱼订单，只计成本');
+  else parts.push(`收 ${yuan(o.revenue)} / 本 ${yuan(o.cost)}`);
+  if (o.refunded > 0) parts.push(`退款 ${yuan(o.refunded)}`);
+  if (!o.final) parts.push('未结束');
+  return parts.join(' · ');
+}
+
+async function loadHomeXianyu() {
+  let o;
+  try {
+    o = await api('/xianyu/overview');
+  } catch {
+    return;
+  }
+  if (state.view !== 'home') return;
+  const hide = state.settings.hideAmt;
+  for (const [id, t] of [['#xyh-today', o.today], ['#xyh-month', o.month]]) {
+    $(id).textContent = hide ? '****' : signed(t.profit);
+    $(id).classList.toggle('neg-text', !hide && t.profit < 0);
+  }
+  $('#xyh-today-sub').textContent = `${o.today.orders} 单${o.today.refunds ? `，退款 ${o.today.refunds} 单` : ''}`;
+  $('#xyh-month-sub').textContent = `${o.month.orders} 单${hide ? '' : `，利润率 ${marginText(o.month)}`}`;
+  $('#xyh-sync').textContent = syncText(o);
+}
+
+async function loadXianyu() {
+  const period = state.period;
+  let d;
+  try {
+    d = await api(`/xianyu?month=${period}`);
+  } catch (e) {
+    return toast(e.message);
+  }
+  if (period !== state.period || state.view !== 'xianyu') return;
+  xy.data = d;
+  const t = d.totals;
+  setHead(`${monthText(period)}，${t.orders} 单${t.refunds ? `（退款 ${t.refunds} 单）` : ''}，利润率 ${marginText(t)}`);
+  $('#xy-profit').textContent = signed(t.profit);
+  $('#xy-profit').closest('.sum-cell').classList.toggle('neg', t.profit < 0);
+  $('#xy-revenue').textContent = money(t.revenue);
+  $('#xy-cost').textContent = money(t.cost + t.fee);
+  $('#xy-orders').textContent = String(t.orders);
+  $('#xy-sync').textContent = syncText(d);
+  $('#xy-sync').classList.toggle('neg-text', Boolean(d.sync && !d.sync.ok));
+  $('#xy-sync-btn').hidden = !d.configured;
+  $('#xy-sync-btn').disabled = d.running;
+  $('#xy-margin').textContent = t.fee ? `成本含手续费 ${money(t.fee)}` : '';
+
+  if (!xy.selDay || xy.selDay.slice(0, 7) !== period) {
+    xy.selDay = state.today.startsWith(period) ? state.today : d.orders[0]?.date || `${period}-01`;
+  }
+  renderXyCalendar();
+  renderXyDay();
+  renderXyProducts();
+  renderXyIssues();
+  afterMonthRender($('.xy-view .lsum'), $('#xy-cal'), $('#xy-day-card'), $('#xy-products'), $('#xy-issues'));
+}
+
+// 手动同步：服务器后台跑，这边每 3 秒看一次，跑完刷新页面
+$('#xy-sync-btn').addEventListener('click', async () => {
+  const b = $('#xy-sync-btn');
+  b.disabled = true;
+  try {
+    await api('/xianyu/sync', { method: 'POST' });
+  } catch (e) {
+    b.disabled = false;
+    return toast(e.message);
+  }
+  toast('已开始同步，订单多的话要几分钟');
+  $('#xy-sync').textContent = '正在同步…';
+  for (let i = 0; i < 200; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    let o;
+    try {
+      o = await api('/xianyu/overview');
+    } catch {
+      break;
+    }
+    if (!o.running) {
+      toast(o.sync?.ok ? '同步完成' : `同步失败：${o.sync?.error || ''}`);
+      break;
+    }
+  }
+  if (state.view === 'xianyu') loadXianyu();
+  else b.disabled = false;
+});
+
+function renderXyCalendar() {
+  const p = state.period;
+  const byDay = new Map();
+  for (const o of xy.data.orders) {
+    const d = byDay.get(o.date) || { profit: 0, orders: 0 };
+    d.profit += o.profit;
+    d.orders++;
+    byDay.set(o.date, d);
+  }
+  const narrow = matchMedia('(max-width: 719px)').matches;
+  const maxProfit = Math.max(1, ...[...byDay.values()].map((d) => d.profit));
+  const first = new Date(Number(p.slice(0, 4)), Number(p.slice(5)) - 1, 1).getDay();
+  let html = '<span class="day pad"></span>'.repeat(first);
+  for (let i = 1; i <= lastDay(p); i++) {
+    const date = `${p}-${String(i).padStart(2, '0')}`;
+    const d = byDay.get(date);
+    const cls = ['day'];
+    // 赚得越多底色越深，分三档；亏损的日子右上角红点
+    if (d?.profit > 0) cls.push(d.profit / maxProfit > 0.66 ? 'l3' : d.profit / maxProfit > 0.33 ? 'l2' : 'l1');
+    if (date === state.today) cls.push('today');
+    if (date > state.today) cls.push('future');
+    if (date === xy.selDay) cls.push('sel');
+    const title = d ? `${dayText(date)}：${d.orders} 单，利润 ${money(d.profit)}` : dayText(date);
+    const amt = d ? `${d.profit > 0 ? '+' : d.profit < 0 ? '-' : ''}${narrow ? tiny(d.profit) : whole(d.profit)}` : '';
+    html += `<button class="${cls.join(' ')}" data-date="${date}" title="${title}" aria-pressed="${date === xy.selDay}">
+      <span class="dn n">${i}</span>
+      ${d ? `<span class="di n ${d.profit < 0 ? 'neg-text' : ''}">${amt}</span>` : ''}
+      ${d ? `<span class="de n">${d.orders}<span class="lbl"> 单</span></span>` : ''}
+      ${d?.profit < 0 ? '<i class="loss" title="当天亏损"></i>' : ''}
+    </button>`;
+  }
+  $('#xy-cal').innerHTML = html;
+}
+matchMedia('(max-width: 719px)').addEventListener('change', () => state.view === 'xianyu' && xy.data && renderXyCalendar());
+
+$('#xy-cal').addEventListener('click', (e) => {
+  const b = e.target.closest('.day[data-date]');
+  if (!b) return;
+  xy.selDay = b.dataset.date;
+  renderXyCalendar();
+  renderXyDay();
+  replay($('#xy-day-card'));
+});
+
+function renderXyDay() {
+  const d = xy.selDay;
+  const rows = xy.data.orders.filter((o) => o.date === d).sort((a, b) => a.profit - b.profit);
+  const t = addUp(rows);
+  $('#xy-day-date').textContent = dayText(d);
+  $('#xy-day-week').textContent = `${weekday(d)}${d === state.today ? '，今天' : ''}`;
+  $('#xy-day-label').textContent = t.profit < 0 ? '当日亏损' : '当日利润';
+  $('#xy-day-net').textContent = signed(t.profit);
+  $('#xy-day-profit').classList.toggle('loss', t.profit < 0);
+  $('#xy-day-profit').classList.toggle('zero', t.profit === 0);
+  $('#xy-day-rev').textContent = money(t.revenue);
+  $('#xy-day-cost').textContent = money(t.cost + t.fee);
+  $('#xy-day-count').textContent = rows.length ? `当日订单 ${rows.length} 单${t.refunds ? `，退款 ${t.refunds} 单` : ''}` : '当日订单';
+  $('#xy-day-list').innerHTML = rows.length
+    ? rows.map((o) => xyRow(o.product, orderSub(o), o.profit)).join('')
+    : `<p class="empty">${d > state.today ? '这天还没到。' : '这天没有订单。'}</p>`;
+}
+
+function renderXyProducts() {
+  const groups = new Map();
+  for (const o of xy.data.orders) {
+    if (!o.matched) continue;
+    if (!groups.has(o.product)) groups.set(o.product, []);
+    groups.get(o.product).push(o);
+  }
+  const list = [...groups].map(([name, rows]) => ({ name, ...addUp(rows) })).sort((a, b) => b.profit - a.profit);
+  $('#xy-products').innerHTML = list.length
+    ? list.map((p) => xyRow(p.name, `${p.orders} 单${p.refunds ? `（退款 ${p.refunds}）` : ''} · 收入 ${yuan(p.revenue)} · 利润率 ${marginText(p)}`, p.profit)).join('')
+    : `<p class="empty">${monthText(state.period)}没有订单。</p>`;
+}
+
+function renderXyIssues() {
+  const orders = xy.data.orders;
+  const losses = orders.filter((o) => o.matched && o.profit < 0).sort((a, b) => a.profit - b.profit);
+  const unmatched = orders.filter((o) => !o.matched);
+  const pending = orders.filter((o) => !o.final).length;
+  let html = [...losses, ...unmatched].map((o) => xyRow(`${dayText(o.date)} ${o.product}`, orderSub(o), o.profit)).join('');
+  if (pending) html += `<p class="hint">${pending} 单还没结束（买家可能还会退款），利润以后续同步为准。</p>`;
+  $('#xy-issues').innerHTML = html || '<p class="empty">没有亏损或需要核对的订单。</p>';
+}
 
 // ---- 流水明细 ----
 let entriesReq = 0;

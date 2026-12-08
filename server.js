@@ -7,6 +7,7 @@ const service = require('./lib/service');
 const desk = require('./lib/desk');
 const tasks = require('./lib/tasks');
 const bloodPressure = require('./lib/blood-pressure');
+const xianyu = require('./lib/xianyu');
 const { ApiError } = service;
 
 const BASE = config.basePath;
@@ -112,6 +113,10 @@ async function handleApi(req, res, route, url) {
   }
   const bpId = route.match(/^\/api\/blood-pressure\/(\d+)$/)?.[1];
   if (bpId && m === 'DELETE') return sendJson(res, 200, (bloodPressure.deleteReading(Number(bpId)), { ok: true }));
+
+  if (route === '/api/xianyu' && m === 'GET') return sendJson(res, 200, xianyu.monthReport(url.searchParams.get('month') || today().slice(0, 7)));
+  if (route === '/api/xianyu/overview' && m === 'GET') return sendJson(res, 200, xianyu.overview(today()));
+  if (route === '/api/xianyu/sync' && m === 'POST') return sendJson(res, 200, xianyu.triggerSync());
 
   if (route === '/api/settings') {
     if (m === 'GET') return sendJson(res, 200, desk.getSettings());
@@ -227,6 +232,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(config.port, config.host, () => {
   console.log(`opc-desk 已启动：http://${config.host}:${config.port}${BASE}/`);
+  xianyu.startScheduler();
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));
