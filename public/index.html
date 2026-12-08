@@ -310,8 +310,9 @@
           <div class="sum-strip">
             <div class="sum-cell net"><span>本月利润</span><b class="mid n" id="xy-profit"></b></div>
             <div class="sum-cell"><span>收入</span><b class="mid n inc" id="xy-revenue"></b></div>
-            <div class="sum-cell"><span>成本</span><b class="mid n" id="xy-cost"></b></div>
-            <div class="sum-cell"><span>订单</span><b class="mid n" id="xy-orders"></b></div>
+            <div class="sum-cell"><span id="xy-cost-label">成本</span><b class="mid n" id="xy-cost"></b></div>
+            <div class="sum-cell"><span>订单</span><b class="mid n" id="xy-orders"></b><small class="sum-sub" id="xy-orders-sub"></small></div>
+            <div class="sum-cell"><span>利润率</span><b class="mid n" id="xy-margin"></b><small class="sum-sub" id="xy-aov"></small></div>
           </div>
           <div class="month-switch" data-month-switch>
             <button data-shift="-1" aria-label="上个月"><svg class="ic"><use href="#i-left"/></svg></button>
@@ -319,37 +320,68 @@
             <button data-shift="1" aria-label="下个月"><svg class="ic"><use href="#i-right"/></svg></button>
           </div>
         </div>
-        <div class="lbody">
-          <div class="card cal-card">
-            <div class="row-between card-head wrap">
-              <div class="title-line"><h2>每日利润</h2><span class="muted" id="xy-sync"></span><button class="link-text" id="xy-sync-btn">立即同步</button></div>
-              <span class="legend"><span><i class="sq inc"></i>盈利</span><span><i class="sq loss"></i>亏损</span><span>单位：元</span></span>
-            </div>
-            <div class="weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
-            <div class="cal" id="xy-cal"></div>
+        <div class="xy-bar">
+          <select class="xy-select" id="xy-seller" aria-label="店铺" hidden></select>
+          <span class="muted" id="xy-sync"></span>
+          <button class="link-text" id="xy-sync-btn">立即同步</button>
+        </div>
+
+        <div class="card">
+          <div class="row-between card-head wrap">
+            <h2>每天出单</h2>
+            <span class="legend xy-legend" data-legend></span>
           </div>
-          <div class="ledger-side">
-            <aside class="card day-card" id="xy-day-card">
-              <div class="title-line"><h2 id="xy-day-date"></h2><span class="muted" id="xy-day-week"></span></div>
-              <div class="day-profit" id="xy-day-profit"><span id="xy-day-label">当日利润</span><b class="n" id="xy-day-net"></b></div>
-              <div class="day-tiles">
-                <div class="tile inc"><span>当日收入</span><b class="n" id="xy-day-rev"></b></div>
-                <div class="tile"><span>当日成本</span><b class="n" id="xy-day-cost"></b></div>
+          <div class="xy-chart" id="xy-daily" data-h="170"></div>
+          <div class="row-between card-head wrap xy-sub-head">
+            <h2>每天利润</h2>
+            <span class="legend"><span><i class="sq inc"></i>盈利</span><span><i class="sq loss"></i>亏损</span><span>点柱子只看这一天的订单</span></span>
+          </div>
+          <div class="xy-chart" id="xy-daily-profit" data-h="130"></div>
+        </div>
+
+        <div class="xy-grid">
+          <div class="card">
+            <div class="row-between card-head wrap">
+              <h2>出单时段</h2>
+              <div class="seg small" id="xy-hour-mode">
+                <button data-mode="all" class="on">全部</button><button data-mode="weekday">工作日</button><button data-mode="weekend">周末</button>
               </div>
-              <div class="sec-label" id="xy-day-count"></div>
-              <div class="day-list" id="xy-day-list"></div>
-            </aside>
+            </div>
+            <p class="xy-callout" id="xy-hour-note"></p>
+            <div class="xy-chart" id="xy-hours" data-h="190"></div>
+            <span class="legend xy-legend" data-legend></span>
+          </div>
+          <div class="card">
+            <h2>早餐 / 正餐对比</h2>
+            <div class="xy-tags" id="xy-tag-compare"></div>
+            <p class="hint">分类按商品编号来，在下面「商品编号排行」里可以改。</p>
           </div>
         </div>
-        <div class="lbottom">
-          <div class="card big-card">
-            <div class="row-between"><h2>按商品</h2><span class="muted" id="xy-margin"></span></div>
-            <div class="xy-list" id="xy-products"></div>
+
+        <div class="xy-grid">
+          <div class="card">
+            <div class="row-between card-head wrap">
+              <h2>商品编号排行</h2>
+              <div class="seg small" id="xy-rank-sort">
+                <button data-sort="orders" class="on">按单数</button><button data-sort="profit">按利润</button><button data-sort="margin">按利润率</button>
+              </div>
+            </div>
+            <div class="xy-table-wrap"><table class="xy-table" id="xy-rank"></table></div>
           </div>
-          <div class="card big-card">
-            <h2>亏损 / 待核对</h2>
-            <div class="xy-list" id="xy-issues"></div>
+          <div class="card">
+            <h2>星期分布</h2>
+            <p class="xy-callout" id="xy-week-note"></p>
+            <div class="xy-chart" id="xy-weekdays" data-h="170"></div>
+            <span class="legend xy-legend" data-legend></span>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between card-head wrap">
+            <div class="title-line"><h2>订单明细</h2><span class="chip-filter" id="xy-day-chip" hidden><span id="xy-day-chip-text"></span><button aria-label="看整月"><svg class="ic"><use href="#i-x"/></svg></button></span></div>
+            <div class="seg small" id="xy-filter"></div>
+          </div>
+          <div class="xy-list" id="xy-orders-list"></div>
         </div>
       </section>
 

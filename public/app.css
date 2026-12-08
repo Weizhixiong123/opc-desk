@@ -522,7 +522,8 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
   .sum-cell { border-top: 0; }
   .sum-cell + .sum-cell { border-left: 1px solid var(--soft-2); }
   .sum-cell.net { grid-column: auto; }
-  .xy-view .sum-strip { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
+  .xy-view .sum-strip { grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr; }
+  .xy-view .sum-cell:nth-child(4) { border-left: 1px solid var(--soft-2); }
   .lsum .mid { font-size: 22px; }
   .day { min-height: 76px; padding: 7px 10px 6px; border-radius: 10px; }
   .day.sel { padding: 6px 9px 5px; }
@@ -622,8 +623,9 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 
   /* 收支日历：日历格平分高度，右侧详情同高 */
   /* 日历格子保持正常大小；剩下的高度给下面的「每天收支」和「大额流水」 */
-  #view-ledger:not([hidden]), #view-xianyu:not([hidden]) { display: flex; }
-  .xy-view .big-card .xy-list { flex: 1; min-height: 0; max-height: none; }
+  #view-ledger:not([hidden]) { display: flex; }
+  /* 闲鱼利润是分析页，内容多，正常往下滚 */
+  #view-xianyu:not([hidden]) { flex: none; }
   .lbottom { flex: 1; min-height: 280px; }
   .lbottom > .card { min-height: 0; }
   .daily-card .daily { flex: 1; min-height: 0; }
@@ -700,6 +702,15 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ---- 闲鱼利润 ---- */
+/* 分类颜色：正餐、早餐、其他、未分类，按固定顺序分配（已用色盲模拟校验过） */
+:root { --tag0: #257de0; --tag1: #f47230; --tag2: #00b894; --tag3: #8d9a93; }
+@media (prefers-color-scheme: dark) { :root { --tag0: #338ced; --tag1: #e76624; --tag2: #00a888; --tag3: #7d8a83; } }
+.sq.t0, .xy-chart .bar.t0, .xy-share .t0, .xy-tag-share .t0 { background: var(--tag0); fill: var(--tag0); }
+.sq.t1, .xy-chart .bar.t1, .xy-share .t1, .xy-tag-share .t1 { background: var(--tag1); fill: var(--tag1); }
+.sq.t2, .xy-chart .bar.t2, .xy-share .t2, .xy-tag-share .t2 { background: var(--tag2); fill: var(--tag2); }
+.sq.t3, .xy-chart .bar.t3, .xy-share .t3, .xy-tag-share .t3 { background: var(--tag3); fill: var(--tag3); }
+.sq.loss { background: var(--red); }
+
 .xy-home { text-align: left; color: var(--ink); gap: 12px; align-items: stretch; }
 .xy-home:hover { border-color: var(--pale); }
 .xy-home:hover .link-text { text-decoration: underline; }
@@ -708,10 +719,69 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 .xy-home-body small { display: block; font-size: 12px; color: var(--faint); }
 .xy-home-body b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--green); }
 .xy-home-body b.neg-text { color: var(--red); }
-.xy-view .sum-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.sq.loss { background: var(--red); }
+
+/* 手机：利润占一整行，下面两两一排 */
+.xy-view .sum-cell:nth-child(4) { border-left: 0; }
+.sum-sub { font-size: 12px; color: var(--faint); }
+.xy-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; margin-top: -4px; }
+.xy-select { height: 34px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); font-size: 13px; max-width: 100%; }
+.xy-select.small { height: 30px; padding: 0 6px; font-size: 12px; border-radius: 8px; }
+.xy-sub-head { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--soft-2); }
+.xy-callout { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.xy-callout b { color: var(--ink); }
+
+.xy-chart { position: relative; min-width: 0; }
+.xy-chart svg { display: block; overflow: visible; }
+.xy-chart .grid { stroke: var(--soft-2); stroke-width: 1; }
+.xy-chart .base { stroke: var(--line-2); stroke-width: 1; }
+.xy-chart .tick { font-size: 11px; fill: var(--faint); font-family: var(--font); font-variant-numeric: tabular-nums; }
+.xy-chart .bar.inc { fill: var(--green-dot); }
+.xy-chart .bar.loss { fill: var(--red); }
+.xy-chart .bar, .xy-chart line, .xy-chart text { pointer-events: none; }
+.xy-chart .bar.dim { opacity: .3; }
+.xy-chart .hit { fill: transparent; }
+.xy-chart .hit:hover { fill: var(--soft); fill-opacity: .6; }
+.xy-chart.pickable .hit { cursor: pointer; }
+.xy-tip {
+  position: absolute; top: 0; z-index: 2; pointer-events: none; min-width: 132px; padding: 8px 10px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(21, 36, 26, .12);
+  font-size: 12px; line-height: 1.6; color: var(--ink); visibility: hidden;
+}
+.xy-tip b { display: block; margin-bottom: 2px; }
+.xy-tip span { display: flex; align-items: center; gap: 6px; }
+.xy-tip em { font-style: normal; margin-left: auto; padding-left: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.xy-legend:empty { display: none; }
+
+.xy-grid { display: flex; flex-direction: column; gap: 14px; }
+.xy-tags { display: flex; flex-direction: column; gap: 12px; }
+.xy-tag { padding: 12px; border-radius: 12px; background: var(--soft-2); display: flex; flex-direction: column; gap: 8px; }
+.xy-tag-head { display: flex; align-items: center; gap: 8px; }
+.xy-tag-head .muted { margin-left: auto; font-size: 12px; }
+.xy-tag-share, .xy-share { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.xy-tag-share i, .xy-share i { display: block; height: 100%; border-radius: 3px; }
+.xy-tag dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+.xy-tag dt { font-size: 11px; color: var(--faint); }
+.xy-tag dd { margin: 0; font-weight: 700; font-size: 14px; }
+
+.xy-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.xy-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.xy-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--faint); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.xy-table td { padding: 8px; border-bottom: 1px solid var(--soft-2); vertical-align: top; white-space: nowrap; }
+.xy-table tr:last-child td { border-bottom: 0; }
+.xy-table .r { text-align: right; }
+.xy-table td small { display: block; font-size: 11px; color: var(--faint); font-weight: 400; }
+.xy-prod { white-space: normal !important; min-width: 160px; }
+.xy-prod .xy-share { margin-top: 6px; max-width: 220px; }
+.xy-table td.empty { white-space: normal; }
+
 .day .di.neg-text { color: var(--red); }
 .row-ic.loss { background: var(--red-soft); color: var(--red); }
 .xy-list .row-item:last-child { border-bottom: 0; }
 .xy-list .row-main:hover b { text-decoration: none; }
-@media (min-width: 1100px) { .xy-list { max-height: 360px; overflow-y: auto; } }
+.xy-list { max-height: 520px; overflow-y: auto; }
+#xy-filter:empty { display: none; }
+
+@media (min-width: 1100px) {
+  .xy-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 400px); gap: 16px; align-items: start; }
+  .xy-grid + .xy-grid { grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 400px); }
+}

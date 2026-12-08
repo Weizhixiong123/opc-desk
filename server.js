@@ -114,8 +114,9 @@ async function handleApi(req, res, route, url) {
   const bpId = route.match(/^\/api\/blood-pressure\/(\d+)$/)?.[1];
   if (bpId && m === 'DELETE') return sendJson(res, 200, (bloodPressure.deleteReading(Number(bpId)), { ok: true }));
 
-  if (route === '/api/xianyu' && m === 'GET') return sendJson(res, 200, xianyu.monthReport(url.searchParams.get('month') || today().slice(0, 7)));
+  if (route === '/api/xianyu' && m === 'GET') return sendJson(res, 200, xianyu.monthReport(url.searchParams.get('month') || today().slice(0, 7), url.searchParams.get('seller') || ''));
   if (route === '/api/xianyu/overview' && m === 'GET') return sendJson(res, 200, xianyu.overview(today()));
+  if (route === '/api/xianyu/tags' && m === 'PUT') return sendJson(res, 200, xianyu.setTag(await readJson(req)));
   if (route === '/api/xianyu/sync' && m === 'POST') return sendJson(res, 200, xianyu.triggerSync());
   if (route === '/api/xianyu/debug' && m === 'GET') return sendJson(res, 200, await xianyu.debugOrder(url.searchParams.get('order_no')));
 

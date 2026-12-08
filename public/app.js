@@ -962,12 +962,17 @@ function renderDay() {
 $('#day-add').addEventListener('click', () => openSheet(null, { date: state.selDay }));
 
 // ---- 闲鱼利润 ----
-// 服务器每小时从卡速售、闲管家同步一次；利润 = 闲鱼实付 − 闲鱼退款 − 卡速售成本 − 手续费
-const xy = { data: null, selDay: '' };
+// 数据全部来自闲管家：服务器定时同步订单和卡密成本；利润 = 实付 − 退款 − 卡密成本 − 手续费
+// 这里拿到本月每一单，按天、时段、星期、商品编号、早餐/正餐在浏览器里汇总画图
+const xy = { data: null, seller: '', day: '', hourMode: 'all', rankSort: 'orders', filter: 'all' };
+const XY_TAGS = ['正餐', '早餐', '其他', '未分类']; // 颜色按这个顺序固定分配，不跟着排名变
+const tagCls = (t) => `t${Math.max(0, XY_TAGS.indexOf(t))}`;
 const signed = (c) => (c > 0 ? `+${money(c)}` : money(c));
-const marginText = (t) => (t.revenue > 0 ? `${((t.profit / t.revenue) * 100).toFixed(1)}%` : '—');
+const pct = (a, b) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '—');
+const marginText = (t) => pct(t.profit, t.revenue);
+const hm = (sec) => new Date(sec * 1000).toTimeString().slice(0, 5);
 function syncText(d) {
-  if (!d.configured) return '还没有配置卡速售 / 闲管家接口';
+  if (!d.configured) return '还没有配置闲管家接口';
   if (d.running) return '正在同步…';
   const s = d.sync;
   if (!s) return '还没有同步过';
@@ -977,17 +982,27 @@ function syncText(d) {
   const when = `${date === state.today ? '今天' : dayText(date)} ${t.toTimeString().slice(0, 5)}`;
   return `同步于 ${when}${s.error ? `（${s.error}）` : ''}`;
 }
+// 合计：单数不含全额退款（另记 refunds），金额全部算上
 function addUp(rows) {
-  const t = { orders: 0, refunds: 0, revenue: 0, cost: 0, fee: 0, profit: 0 };
+  const t = { orders: 0, refunds: 0, quantity: 0, revenue: 0, cost: 0, fee: 0, profit: 0 };
   for (const o of rows) {
-    t.orders++;
-    if (o.refunded > 0) t.refunds++;
+    if (o.full_refund) t.refunds++;
+    else {
+      t.orders++;
+      t.quantity += o.quantity;
+    }
     t.revenue += o.revenue;
     t.cost += o.cost;
     t.fee += o.fee;
     t.profit += o.profit;
   }
   return t;
+}
+const valid = (rows) => rows.filter((o) => !o.full_refund);
+function countByTag(rows) {
+  const m = {};
+  for (const o of rows) m[o.tag] = (m[o.tag] || 0) + 1;
+  return m;
 }
 function xyRow(title, sub, amount) {
   const up = amount >= 0;
@@ -997,15 +1012,108 @@ function xyRow(title, sub, amount) {
     <span class="row-amt n ${up ? 'inc' : 'neg-text'}">${signed(amount)}</span>
   </div></div>`;
 }
+const STATUS = { 12: '待发货', 21: '已发货', 22: '已完成', 23: '已退款', 24: '已关闭' };
+const REFUND = { 1: '退款待处理', 2: '待买家退货', 3: '待收退货', 4: '退款关闭', 6: '已拒绝退款', 8: '待确认退货地址' };
 function orderSub(o) {
-  const parts = [o.order_no || '没有闲鱼订单号'];
-  if (!o.matched) parts.push('没查到闲鱼订单，只计成本');
-  else parts.push(`收 ${yuan(o.revenue)} / 本 ${yuan(o.cost)}`);
-  if (o.refunded > 0) parts.push(`退款 ${yuan(o.refunded)}`);
-  if (!o.final) parts.push('未结束');
+  const parts = [`${dayText(o.date)} ${hm(o.pay_time)}`, o.code ? `#${o.code}` : '无编号', o.tag];
+  if (xy.data?.sellers.length > 1 && !xy.seller) parts.push(o.seller);
+  if (o.full_refund) parts.push(`全额退款 ${yuan(o.refunded)}，成本按 0 算`);
+  else {
+    parts.push(`收 ${yuan(o.revenue)} / 本 ${o.cost_missing ? '缺' : yuan(o.cost)}`);
+    if (o.refunded > 0) parts.push(`部分退款 ${yuan(o.refunded)}`);
+  }
+  if (REFUND[o.refund_status]) parts.push(REFUND[o.refund_status]);
+  else if (o.order_status !== 22 && STATUS[o.order_status]) parts.push(STATUS[o.order_status]);
   return parts.join(' · ');
 }
 
+// ---------- 柱状图（SVG，按容器实际宽度画，文字不缩放）----------
+// cols: [{ tick, segs: [{ cls, v }], tip }]；只有一段时允许负数（利润）
+const svgNS = (tag, attrs, inner = '') => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(' ')}>${inner}</${tag}>`;
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= v);
+}
+// 一根柱子：离基线远的一端圆角 4px，贴基线的一端是直角
+function barPath(x, y, w, h, up) {
+  const r = Math.min(4, w / 2, h);
+  if (h <= 0) return '';
+  return up
+    ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+    : `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`;
+}
+function drawBars(el, cols, { yFmt = (v) => String(v), sel = -1, onPick } = {}) {
+  const W = Math.max(240, el.clientWidth || 600);
+  const H = Number(el.dataset.h) || 160;
+  const padL = 40, padR = 4, padT = 10, padB = 22;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  let hi = 0, lo = 0;
+  for (const c of cols) {
+    const pos = c.segs.reduce((s, g) => s + Math.max(0, g.v), 0);
+    const neg = c.segs.reduce((s, g) => s + Math.min(0, g.v), 0);
+    hi = Math.max(hi, pos);
+    lo = Math.min(lo, neg);
+  }
+  hi = niceMax(hi);
+  lo = lo < 0 ? -niceMax(-lo) : 0;
+  const y = (v) => padT + ((hi - v) / (hi - lo)) * plotH;
+  const slot = plotW / cols.length;
+  const bw = Math.max(2, Math.min(28, slot * 0.66));
+  let g = '';
+  let hits = '';
+  // 网格：0、一半、最大（有负数时再加最小）
+  for (const v of [...new Set([0, hi / 2, hi, lo])].filter(Number.isInteger)) {
+    g += svgNS('line', { class: v === 0 ? 'base' : 'grid', x1: padL, x2: W - padR, y1: y(v), y2: y(v) });
+    g += svgNS('text', { class: 'tick', x: padL - 6, y: y(v) + 4, 'text-anchor': 'end' }, esc(yFmt(v)));
+  }
+  cols.forEach((c, i) => {
+    const x = padL + slot * i + (slot - bw) / 2;
+    const dim = sel >= 0 && sel !== i ? ' dim' : '';
+    // 叠加的段之间留 2px 缝；只有最上面一段有圆角
+    let up = 0;
+    const segs = c.segs.filter((s) => s.v > 0);
+    segs.forEach((s, k) => {
+      const top = y(up + s.v), bottom = y(up);
+      const gap = k > 0 ? 2 : 0;
+      const h = bottom - top - gap;
+      if (h > 0.5) g += svgNS('path', { class: `bar ${s.cls}${dim}`, d: k === segs.length - 1 ? barPath(x, top, bw, h, true) : `M${x},${top}h${bw}v${h}h${-bw}Z` });
+      up += s.v;
+    });
+    for (const s of c.segs.filter((s) => s.v < 0)) {
+      const h = y(s.v) - y(0);
+      if (h > 0.5) g += svgNS('path', { class: `bar ${s.cls}${dim}`, d: barPath(x, y(0), bw, h, false) });
+    }
+    if (c.tick) g += svgNS('text', { class: 'tick', x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, esc(c.tick));
+    hits += svgNS('rect', { class: 'hit', x: padL + slot * i, y: padT, width: slot, height: plotH, 'data-i': i });
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img">${hits}${g}</svg><div class="xy-tip"></div>`;
+  const tip = el.querySelector('.xy-tip');
+  const show = (i) => {
+    if (!cols[i]?.tip) return (tip.style.visibility = 'hidden');
+    tip.innerHTML = cols[i].tip;
+    tip.style.visibility = 'visible';
+    const cx = padL + slot * (i + 0.5);
+    const left = Math.min(Math.max(0, cx - tip.offsetWidth / 2), W - tip.offsetWidth);
+    tip.style.left = `${left}px`;
+  };
+  el.querySelector('svg').addEventListener('pointerover', (e) => e.target.dataset.i && show(Number(e.target.dataset.i)));
+  el.querySelector('svg').addEventListener('pointerleave', () => (tip.style.visibility = 'hidden'));
+  if (onPick) el.querySelector('svg').addEventListener('click', (e) => e.target.dataset.i && onPick(Number(e.target.dataset.i)));
+  el.classList.toggle('pickable', Boolean(onPick));
+}
+function tipHtml(title, lines) {
+  return `<b>${esc(title)}</b>${lines.map(([cls, name, val]) => `<span>${cls ? `<i class="sq ${cls}"></i>` : ''}${esc(name)}<em>${esc(val)}</em></span>`).join('')}`;
+}
+const tagSegs = (counts) => XY_TAGS.map((t) => ({ cls: tagCls(t), v: counts[t] || 0 }));
+const tagLines = (counts) => XY_TAGS.filter((t) => counts[t]).map((t) => [tagCls(t), t, `${counts[t]} 单`]);
+// 图例只列本月出现过的分类
+function renderLegends(tags) {
+  const html = tags.length > 1 ? XY_TAGS.filter((t) => tags.includes(t)).map((t) => `<span><i class="sq ${tagCls(t)}"></i>${t}</span>`).join('') : '';
+  $$('.xy-view [data-legend]').forEach((el) => (el.innerHTML = html));
+}
+
+// ---------- 加载 ----------
 async function loadHomeXianyu() {
   let o;
   try {
@@ -1026,36 +1134,62 @@ async function loadHomeXianyu() {
 
 async function loadXianyu() {
   const period = state.period;
+  const seller = xy.seller;
   let d;
   try {
-    d = await api(`/xianyu?month=${period}`);
+    d = await api(`/xianyu?${new URLSearchParams({ month: period, seller })}`);
   } catch (e) {
     return toast(e.message);
   }
-  if (period !== state.period || state.view !== 'xianyu') return;
+  if (period !== state.period || seller !== xy.seller || state.view !== 'xianyu') return;
+  if (xy.day && xy.day.slice(0, 7) !== period) xy.day = '';
   xy.data = d;
-  const t = d.totals;
-  setHead(`${monthText(period)}，${t.orders} 单${t.refunds ? `（退款 ${t.refunds} 单）` : ''}，利润率 ${marginText(t)}`);
+  const t = addUp(d.orders);
+  setHead(`${monthText(period)}${seller ? ` · ${seller}` : ''}，${t.orders} 单${t.refunds ? `（全额退款 ${t.refunds} 单）` : ''}，利润率 ${marginText(t)}`);
   $('#xy-profit').textContent = signed(t.profit);
   $('#xy-profit').closest('.sum-cell').classList.toggle('neg', t.profit < 0);
   $('#xy-revenue').textContent = money(t.revenue);
+  $('#xy-cost-label').textContent = t.fee ? '成本 + 手续费' : '成本';
   $('#xy-cost').textContent = money(t.cost + t.fee);
   $('#xy-orders').textContent = String(t.orders);
+  $('#xy-orders-sub').textContent = `${t.quantity} 件${t.refunds ? ` · 退 ${t.refunds} 单` : ''}`;
+  $('#xy-margin').textContent = marginText(t);
+  $('#xy-aov').textContent = t.orders ? `客单价 ${money(Math.round(t.revenue / t.orders))}` : '';
+
+  const sel = $('#xy-seller');
+  sel.hidden = d.sellers.length <= 1 && !seller;
+  sel.innerHTML = `<option value="">全部店铺</option>${d.sellers.map((s) => `<option${s === seller ? ' selected' : ''}>${esc(s)}</option>`).join('')}`;
   $('#xy-sync').textContent = syncText(d);
   $('#xy-sync').classList.toggle('neg-text', Boolean(d.sync && !d.sync.ok));
   $('#xy-sync-btn').hidden = !d.configured;
   $('#xy-sync-btn').disabled = d.running;
-  $('#xy-margin').textContent = t.fee ? `成本含手续费 ${money(t.fee)}` : '';
 
-  if (!xy.selDay || xy.selDay.slice(0, 7) !== period) {
-    xy.selDay = state.today.startsWith(period) ? state.today : d.orders[0]?.date || `${period}-01`;
-  }
-  renderXyCalendar();
-  renderXyDay();
-  renderXyProducts();
-  renderXyIssues();
-  afterMonthRender($('.xy-view .lsum'), $('#xy-cal'), $('#xy-day-card'), $('#xy-products'), $('#xy-issues'));
+  renderLegends([...new Set(valid(d.orders).map((o) => o.tag))]);
+  renderXyCharts();
+  renderXyTags();
+  renderXyRank();
+  renderXyOrders();
+  afterMonthRender(...$$('.xy-view > .card, .xy-view .xy-grid'));
 }
+
+function renderXyCharts() {
+  if (!xy.data) return;
+  renderXyDaily();
+  renderXyHours();
+  renderXyWeekdays();
+}
+// 窗口宽度变了重画（图按像素宽度画）
+let xyResize = 0;
+new ResizeObserver(() => {
+  cancelAnimationFrame(xyResize);
+  xyResize = requestAnimationFrame(() => state.view === 'xianyu' && renderXyCharts());
+}).observe($('#xy-daily'));
+
+$('#xy-seller').addEventListener('change', (e) => {
+  xy.seller = e.target.value;
+  xy.day = '';
+  loadXianyu();
+});
 
 // 手动同步：服务器后台跑，这边每 3 秒看一次，跑完刷新页面
 $('#xy-sync-btn').addEventListener('click', async () => {
@@ -1067,9 +1201,9 @@ $('#xy-sync-btn').addEventListener('click', async () => {
     b.disabled = false;
     return toast(e.message);
   }
-  toast('已开始同步，订单多的话要几分钟');
+  toast('已开始同步，第一次订单多的话要几分钟');
   $('#xy-sync').textContent = '正在同步…';
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 400; i++) {
     await new Promise((r) => setTimeout(r, 3000));
     let o;
     try {
@@ -1086,90 +1220,234 @@ $('#xy-sync-btn').addEventListener('click', async () => {
   else b.disabled = false;
 });
 
-function renderXyCalendar() {
+// ---------- 每天出单 / 每天利润 ----------
+function renderXyDaily() {
   const p = state.period;
-  const byDay = new Map();
-  for (const o of xy.data.orders) {
-    const d = byDay.get(o.date) || { profit: 0, orders: 0 };
-    d.profit += o.profit;
-    d.orders++;
-    byDay.set(o.date, d);
-  }
-  const narrow = matchMedia('(max-width: 719px)').matches;
-  const maxProfit = Math.max(1, ...[...byDay.values()].map((d) => d.profit));
-  const first = new Date(Number(p.slice(0, 4)), Number(p.slice(5)) - 1, 1).getDay();
-  let html = '<span class="day pad"></span>'.repeat(first);
-  for (let i = 1; i <= lastDay(p); i++) {
-    const date = `${p}-${String(i).padStart(2, '0')}`;
-    const d = byDay.get(date);
-    const cls = ['day'];
-    // 赚得越多底色越深，分三档；亏损的日子右上角红点
-    if (d?.profit > 0) cls.push(d.profit / maxProfit > 0.66 ? 'l3' : d.profit / maxProfit > 0.33 ? 'l2' : 'l1');
-    if (date === state.today) cls.push('today');
-    if (date > state.today) cls.push('future');
-    if (date === xy.selDay) cls.push('sel');
-    const title = d ? `${dayText(date)}：${d.orders} 单，利润 ${money(d.profit)}` : dayText(date);
-    const amt = d ? `${d.profit > 0 ? '+' : d.profit < 0 ? '-' : ''}${narrow ? tiny(d.profit) : whole(d.profit)}` : '';
-    html += `<button class="${cls.join(' ')}" data-date="${date}" title="${title}" aria-pressed="${date === xy.selDay}">
-      <span class="dn n">${i}</span>
-      ${d ? `<span class="di n ${d.profit < 0 ? 'neg-text' : ''}">${amt}</span>` : ''}
-      ${d ? `<span class="de n">${d.orders}<span class="lbl"> 单</span></span>` : ''}
-      ${d?.profit < 0 ? '<i class="loss" title="当天亏损"></i>' : ''}
-    </button>`;
-  }
-  $('#xy-cal').innerHTML = html;
+  const n = lastDay(p);
+  const days = Array.from({ length: n }, (_, i) => `${p}-${String(i + 1).padStart(2, '0')}`);
+  const byDay = new Map(days.map((d) => [d, []]));
+  for (const o of xy.data.orders) byDay.get(o.date)?.push(o);
+  const every = $('#xy-daily').clientWidth < 520 ? 5 : 1;
+  const tick = (i) => (i === 0 || (i + 1) % every === 0 ? String(i + 1) : '');
+  const sel = xy.day ? days.indexOf(xy.day) : -1;
+  const pick = (i) => {
+    xy.day = xy.day === days[i] ? '' : days[i];
+    renderXyDaily();
+    renderXyOrders();
+  };
+  const stats = days.map((d) => ({ d, rows: byDay.get(d), t: addUp(byDay.get(d)), counts: countByTag(valid(byDay.get(d))) }));
+  const head = (s) => `${dayText(s.d)} ${weekday(s.d)}`;
+  drawBars(
+    $('#xy-daily'),
+    stats.map((s, i) => ({
+      tick: tick(i),
+      segs: tagSegs(s.counts),
+      tip: s.d > state.today ? '' : tipHtml(head(s), [...tagLines(s.counts), ['', '合计', `${s.t.orders} 单`], ...(s.t.refunds ? [['', '全额退款', `${s.t.refunds} 单`]] : [])]),
+    })),
+    { sel, onPick: pick },
+  );
+  drawBars(
+    $('#xy-daily-profit'),
+    stats.map((s, i) => ({
+      tick: tick(i),
+      segs: [{ cls: s.t.profit < 0 ? 'loss' : 'inc', v: s.t.profit }],
+      tip: s.d > state.today ? '' : tipHtml(head(s), [['', '收入', money(s.t.revenue)], ['', '成本', money(s.t.cost + s.t.fee)], ['', '利润', signed(s.t.profit)]]),
+    })),
+    { sel, onPick: pick, yFmt: (v) => `${v < 0 ? '-' : ''}${whole(v)}` },
+  );
 }
-matchMedia('(max-width: 719px)').addEventListener('change', () => state.view === 'xianyu' && xy.data && renderXyCalendar());
 
-$('#xy-cal').addEventListener('click', (e) => {
-  const b = e.target.closest('.day[data-date]');
+// ---------- 出单时段 ----------
+function renderXyHours() {
+  const mode = xy.hourMode;
+  const rows = valid(xy.data.orders).filter((o) => mode === 'all' || (mode === 'weekend') === (o.weekday === 0 || o.weekday === 6));
+  const hours = Array.from({ length: 24 }, (_, h) => countByTag(rows.filter((o) => o.hour === h)));
+  const total = (c) => Object.values(c).reduce((s, v) => s + v, 0);
+  drawBars(
+    $('#xy-hours'),
+    hours.map((c, h) => ({
+      tick: h % 3 === 0 ? String(h) : '',
+      segs: tagSegs(c),
+      tip: tipHtml(`${h}:00 – ${h}:59`, [...tagLines(c), ['', '合计', `${total(c)} 单`], ['', '占比', pct(total(c), rows.length)]]),
+    })),
+  );
+  // 文字说明：最忙的小时、营业时段里最冷清的小时、各分类的高峰
+  if (!rows.length) return ($('#xy-hour-note').textContent = '这段时间没有订单。');
+  const tot = hours.map(total);
+  const peak = tot.indexOf(Math.max(...tot));
+  const first = tot.findIndex((v) => v > 0);
+  const last = 23 - [...tot].reverse().findIndex((v) => v > 0);
+  const span = tot.slice(first, last + 1);
+  const low = first + span.indexOf(Math.min(...span));
+  const tagPeaks = XY_TAGS.filter((t) => rows.some((o) => o.tag === t)).map((t) => {
+    const c = hours.map((x) => x[t] || 0);
+    return `${t} ${c.indexOf(Math.max(...c))} 点`;
+  });
+  $('#xy-hour-note').innerHTML =
+    `最多 <b>${peak} 点</b>（${tot[peak]} 单，${pct(tot[peak], rows.length)}）` +
+    ` · 最少 <b>${low} 点</b>（${tot[low]} 单，${first}–${last} 点之间）` +
+    (tagPeaks.length > 1 ? `<br>高峰：${tagPeaks.join('，')}` : '');
+}
+$('#xy-hour-mode').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-mode]');
   if (!b) return;
-  xy.selDay = b.dataset.date;
-  renderXyCalendar();
-  renderXyDay();
-  replay($('#xy-day-card'));
+  xy.hourMode = b.dataset.mode;
+  $$('#xy-hour-mode button').forEach((x) => x.classList.toggle('on', x === b));
+  renderXyHours();
 });
 
-function renderXyDay() {
-  const d = xy.selDay;
-  const rows = xy.data.orders.filter((o) => o.date === d).sort((a, b) => a.profit - b.profit);
-  const t = addUp(rows);
-  $('#xy-day-date').textContent = dayText(d);
-  $('#xy-day-week').textContent = `${weekday(d)}${d === state.today ? '，今天' : ''}`;
-  $('#xy-day-label').textContent = t.profit < 0 ? '当日亏损' : '当日利润';
-  $('#xy-day-net').textContent = signed(t.profit);
-  $('#xy-day-profit').classList.toggle('loss', t.profit < 0);
-  $('#xy-day-profit').classList.toggle('zero', t.profit === 0);
-  $('#xy-day-rev').textContent = money(t.revenue);
-  $('#xy-day-cost').textContent = money(t.cost + t.fee);
-  $('#xy-day-count').textContent = rows.length ? `当日订单 ${rows.length} 单${t.refunds ? `，退款 ${t.refunds} 单` : ''}` : '当日订单';
-  $('#xy-day-list').innerHTML = rows.length
-    ? rows.map((o) => xyRow(o.product, orderSub(o), o.profit)).join('')
-    : `<p class="empty">${d > state.today ? '这天还没到。' : '这天没有订单。'}</p>`;
+// ---------- 星期分布（周一到周日）----------
+function renderXyWeekdays() {
+  const rows = valid(xy.data.orders);
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  // 本月到今天为止每个星期几出现了几天，用来算日均
+  const p = state.period;
+  const seen = Array(7).fill(0);
+  for (let i = 1; i <= lastDay(p); i++) {
+    const d = `${p}-${String(i).padStart(2, '0')}`;
+    if (d > state.today) break;
+    seen[new Date(`${d}T00:00:00`).getDay()]++;
+  }
+  const stats = order.map((w) => {
+    const c = countByTag(rows.filter((o) => o.weekday === w));
+    const n = Object.values(c).reduce((s, v) => s + v, 0);
+    return { w, c, n, avg: seen[w] ? n / seen[w] : 0 };
+  });
+  drawBars(
+    $('#xy-weekdays'),
+    stats.map((s) => ({
+      tick: '一二三四五六日'[order.indexOf(s.w)],
+      segs: tagSegs(s.c),
+      tip: tipHtml(`星期${'日一二三四五六'[s.w]}`, [...tagLines(s.c), ['', '合计', `${s.n} 单`], ['', '平均每天', `${s.avg.toFixed(1)} 单`]]),
+    })),
+  );
+  const has = stats.filter((s) => seen[s.w]);
+  if (!rows.length || !has.length) return ($('#xy-week-note').textContent = '');
+  const best = has.reduce((a, b) => (b.avg > a.avg ? b : a));
+  const worst = has.reduce((a, b) => (b.avg < a.avg ? b : a));
+  $('#xy-week-note').innerHTML = `日均最多 <b>星期${'日一二三四五六'[best.w]}</b>（${best.avg.toFixed(1)} 单）· 最少 <b>星期${'日一二三四五六'[worst.w]}</b>（${worst.avg.toFixed(1)} 单）`;
 }
 
-function renderXyProducts() {
-  const groups = new Map();
-  for (const o of xy.data.orders) {
-    if (!o.matched) continue;
-    if (!groups.has(o.product)) groups.set(o.product, []);
-    groups.get(o.product).push(o);
-  }
-  const list = [...groups].map(([name, rows]) => ({ name, ...addUp(rows) })).sort((a, b) => b.profit - a.profit);
-  $('#xy-products').innerHTML = list.length
-    ? list.map((p) => xyRow(p.name, `${p.orders} 单${p.refunds ? `（退款 ${p.refunds}）` : ''} · 收入 ${yuan(p.revenue)} · 利润率 ${marginText(p)}`, p.profit)).join('')
+// ---------- 早餐 / 正餐对比 ----------
+function renderXyTags() {
+  const all = addUp(xy.data.orders);
+  const list = XY_TAGS.map((tag) => ({ tag, ...addUp(xy.data.orders.filter((o) => o.tag === tag)) })).filter((t) => t.orders || t.refunds);
+  $('#xy-tag-compare').innerHTML = list.length
+    ? list
+        .map(
+          (t) => `<div class="xy-tag">
+      <div class="xy-tag-head"><i class="sq ${tagCls(t.tag)}"></i><b>${t.tag}</b><span class="muted">${pct(t.orders, all.orders)} 的订单</span></div>
+      <div class="xy-tag-share"><i class="${tagCls(t.tag)}" style="width:${all.orders ? (t.orders / all.orders) * 100 : 0}%"></i></div>
+      <dl>
+        <div><dt>订单</dt><dd class="n">${t.orders}</dd></div>
+        <div><dt>收入</dt><dd class="n">${money(t.revenue)}</dd></div>
+        <div><dt>利润</dt><dd class="n ${t.profit < 0 ? 'neg-text' : ''}">${signed(t.profit)}</dd></div>
+        <div><dt>利润率</dt><dd class="n">${marginText(t)}</dd></div>
+        <div><dt>客单价</dt><dd class="n">${t.orders ? money(Math.round(t.revenue / t.orders)) : '—'}</dd></div>
+        <div><dt>单均利润</dt><dd class="n">${t.orders ? signed(Math.round(t.profit / t.orders)) : '—'}</dd></div>
+      </dl>
+    </div>`,
+        )
+        .join('')
     : `<p class="empty">${monthText(state.period)}没有订单。</p>`;
 }
 
-function renderXyIssues() {
-  const orders = xy.data.orders;
-  const losses = orders.filter((o) => o.matched && o.profit < 0).sort((a, b) => a.profit - b.profit);
-  const unmatched = orders.filter((o) => !o.matched);
-  const pending = orders.filter((o) => !o.final).length;
-  let html = [...losses, ...unmatched].map((o) => xyRow(`${dayText(o.date)} ${o.product}`, orderSub(o), o.profit)).join('');
-  if (pending) html += `<p class="hint">${pending} 单还没结束（买家可能还会退款），利润以后续同步为准。</p>`;
-  $('#xy-issues').innerHTML = html || '<p class="empty">没有亏损或需要核对的订单。</p>';
+// ---------- 商品编号排行 ----------
+function renderXyRank() {
+  const groups = new Map();
+  for (const o of xy.data.orders) {
+    const key = o.code || `（无编号）${o.name}`;
+    if (!groups.has(key)) groups.set(key, { code: o.code, name: o.name, tag: o.tag, manual: o.tag_manual, rows: [] });
+    groups.get(key).rows.push(o);
+  }
+  const list = [...groups.values()].map((g) => ({ ...g, ...addUp(g.rows) }));
+  const all = list.reduce((s, g) => s + g.orders, 0);
+  const by = {
+    orders: (a, b) => b.orders - a.orders || b.profit - a.profit,
+    profit: (a, b) => b.profit - a.profit,
+    margin: (a, b) => (b.revenue > 0 ? b.profit / b.revenue : -1e9) - (a.revenue > 0 ? a.profit / a.revenue : -1e9),
+  }[xy.rankSort];
+  list.sort(by);
+  const top = Math.max(1, ...list.map((g) => g.orders));
+  const opts = (g) =>
+    `<option value=""${g.manual ? '' : ' selected'}>自动（${esc(g.manual ? '按标题' : g.tag)}）</option>` +
+    xy.data.tags.map((t) => `<option${g.manual && g.tag === t ? ' selected' : ''}>${t}</option>`).join('');
+  $('#xy-rank').innerHTML = list.length
+    ? `<thead><tr><th>#</th><th>编号 / 商品</th><th>分类</th><th class="r">单数</th><th class="r">件数</th><th class="r">收入</th><th class="r">利润</th><th class="r">利润率</th></tr></thead><tbody>${list
+        .map(
+          (g, i) => `<tr>
+        <td class="muted n">${i + 1}</td>
+        <td class="xy-prod"><b class="n">${esc(g.code || '无编号')}</b><small>${esc(g.name)}</small>
+          <span class="xy-share"><i class="${tagCls(g.tag)}" style="width:${(g.orders / top) * 100}%"></i></span></td>
+        <td>${g.code ? `<select class="xy-select small" data-code="${esc(g.code)}" aria-label="${esc(g.code)} 的分类">${opts(g)}</select>` : `<span class="muted">${esc(g.tag)}</span>`}</td>
+        <td class="r n"><b>${g.orders}</b><small>${pct(g.orders, all)}</small></td>
+        <td class="r n">${g.quantity}</td>
+        <td class="r n">${money(g.revenue)}</td>
+        <td class="r n ${g.profit < 0 ? 'neg-text' : ''}">${signed(g.profit)}</td>
+        <td class="r n">${marginText(g)}</td>
+      </tr>`,
+        )
+        .join('')}</tbody>`
+    : `<tbody><tr><td class="empty">${monthText(state.period)}没有订单。</td></tr></tbody>`;
 }
+$('#xy-rank-sort').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-sort]');
+  if (!b) return;
+  xy.rankSort = b.dataset.sort;
+  $$('#xy-rank-sort button').forEach((x) => x.classList.toggle('on', x === b));
+  renderXyRank();
+});
+// 改分类：存到服务器，重新拉一次（「自动」要服务器按标题重新判断）
+$('#xy-rank').addEventListener('change', async (e) => {
+  const s = e.target.closest('select[data-code]');
+  if (!s) return;
+  try {
+    await api('/xianyu/tags', { method: 'PUT', body: { code: s.dataset.code, tag: s.value } });
+    toast(s.value ? `#${s.dataset.code} 已归为${s.value}` : `#${s.dataset.code} 改回自动判断`);
+  } catch (err) {
+    toast(err.message);
+  }
+  loadXianyu();
+});
+
+// ---------- 订单明细 ----------
+const XY_FILTERS = [
+  ['all', '全部', () => true],
+  ['loss', '亏损', (o) => o.profit < 0],
+  ['missing', '缺成本', (o) => o.cost_missing],
+  ['refund', '全额退款', (o) => o.full_refund],
+  ['waiting', '待发货', (o) => o.waiting],
+];
+function renderXyOrders() {
+  const base = xy.data.orders.filter((o) => !xy.day || o.date === xy.day);
+  $('#xy-day-chip').hidden = !xy.day;
+  $('#xy-day-chip-text').textContent = xy.day ? `只看 ${dayText(xy.day)}` : '';
+  if (!XY_FILTERS.some(([k, , f]) => k === xy.filter && (k === 'all' || base.some(f)))) xy.filter = 'all';
+  $('#xy-filter').innerHTML = XY_FILTERS.map(([k, name, f]) => [k, name, base.filter(f).length])
+    .filter(([k, , n]) => k === 'all' || n)
+    .map(([k, name, n]) => `<button data-filter="${k}" class="${k === xy.filter ? 'on' : ''}">${name} ${n}</button>`)
+    .join('');
+  const f = XY_FILTERS.find(([k]) => k === xy.filter)[2];
+  const rows = base.filter(f);
+  if (xy.filter === 'loss') rows.sort((a, b) => a.profit - b.profit);
+  const LIMIT = 200;
+  let html = rows.slice(0, LIMIT).map((o) => xyRow(o.name, orderSub(o), o.profit)).join('');
+  if (rows.length > LIMIT) html += `<p class="hint">只显示最近 ${LIMIT} 单，共 ${rows.length} 单；点上面的柱子按天看。</p>`;
+  if (xy.filter === 'missing') html = `<p class="hint">这些单没查到卡密成本（可能是手动发货），利润里成本按 0 算，偏高。</p>${html}`;
+  if (xy.filter === 'refund') html = `<p class="hint">全额退款的单成本按 0 算（卡一般没被用掉）。如果买家其实已经用了卡，这里会少算亏损，可以抽查一下。</p>${html}`;
+  $('#xy-orders-list').innerHTML = html || `<p class="empty">${xy.day ? '这天没有订单。' : `${monthText(state.period)}没有订单。`}</p>`;
+}
+$('#xy-filter').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-filter]');
+  if (!b) return;
+  xy.filter = b.dataset.filter;
+  renderXyOrders();
+});
+$('#xy-day-chip button').addEventListener('click', () => {
+  xy.day = '';
+  renderXyDaily();
+  renderXyOrders();
+});
 
 // ---- 流水明细 ----
 let entriesReq = 0;
