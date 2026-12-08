@@ -327,17 +327,27 @@
           <button class="link-text" id="xy-sync-btn">立即同步</button>
         </div>
 
-        <div class="card">
-          <div class="row-between card-head wrap">
-            <h2>每天出单</h2>
-            <span class="legend xy-legend" data-legend></span>
+        <!-- 左边每天出单 / 利润，右边订单明细：点柱子，右边只看这一天 -->
+        <div class="xy-top">
+          <div class="card">
+            <div class="row-between card-head wrap">
+              <h2>每天出单</h2>
+              <span class="legend xy-legend" data-legend></span>
+            </div>
+            <div class="xy-chart" id="xy-daily" data-h="170"></div>
+            <div class="row-between card-head wrap xy-sub-head">
+              <h2>每天利润</h2>
+              <span class="legend"><span><i class="sq inc"></i>盈利</span><span><i class="sq loss"></i>亏损</span><span>点柱子只看这一天的订单</span></span>
+            </div>
+            <div class="xy-chart" id="xy-daily-profit" data-h="130"></div>
           </div>
-          <div class="xy-chart" id="xy-daily" data-h="170"></div>
-          <div class="row-between card-head wrap xy-sub-head">
-            <h2>每天利润</h2>
-            <span class="legend"><span><i class="sq inc"></i>盈利</span><span><i class="sq loss"></i>亏损</span><span>点柱子只看这一天的订单</span></span>
-          </div>
-          <div class="xy-chart" id="xy-daily-profit" data-h="130"></div>
+          <aside class="card xy-orders-card">
+            <div class="row-between card-head wrap">
+              <div class="title-line"><h2>订单明细</h2><span class="chip-filter" id="xy-day-chip" hidden><span id="xy-day-chip-text"></span><button aria-label="看整月"><svg class="ic"><use href="#i-x"/></svg></button></span></div>
+              <div class="seg small" id="xy-filter"></div>
+            </div>
+            <div class="xy-list" id="xy-orders-list"></div>
+          </aside>
         </div>
 
         <div class="xy-grid">
@@ -378,13 +388,6 @@
           <div class="xy-table-wrap"><table class="xy-table" id="xy-rank"></table></div>
         </div>
 
-        <div class="card">
-          <div class="row-between card-head wrap">
-            <div class="title-line"><h2>订单明细</h2><span class="chip-filter" id="xy-day-chip" hidden><span id="xy-day-chip-text"></span><button aria-label="看整月"><svg class="ic"><use href="#i-x"/></svg></button></span></div>
-            <div class="seg small" id="xy-filter"></div>
-          </div>
-          <div class="xy-list" id="xy-orders-list"></div>
-        </div>
       </section>
 
       <!-- ===== 流水明细 ===== -->

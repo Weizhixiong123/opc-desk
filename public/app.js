@@ -1174,7 +1174,7 @@ async function loadXianyu() {
   renderXyTags();
   renderXyRank();
   renderXyOrders();
-  afterMonthRender(...$$('.xy-view > .card, .xy-view .xy-grid'));
+  afterMonthRender(...$$('.xy-view > .card, .xy-view .xy-top > .card, .xy-view .xy-grid'));
 }
 
 function renderXyCharts() {

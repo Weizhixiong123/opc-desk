@@ -800,10 +800,18 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 .row-ic.loss { background: var(--red-soft); color: var(--red); }
 .xy-list .row-item:last-child { border-bottom: 0; }
 .xy-list .row-main:hover b { text-decoration: none; }
-.xy-list { max-height: 520px; overflow-y: auto; }
+.xy-list { max-height: 520px; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+.xy-list .row-text small { line-height: 1.5; }
+/* 手机、平板：订单明细排到页面最后，不夹在图表中间 */
+.xy-top { display: contents; }
+.xy-orders-card { order: 99; }
 #xy-filter:empty { display: none; }
 .card-head .hint { margin: 0; }
 
 @media (min-width: 1100px) {
+  /* 订单明细不参与决定高度（contain: size），跟左边图表一样高，列表在卡片里滚动 */
+  .xy-top { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 440px); gap: 16px; align-items: stretch; }
+  .xy-orders-card { order: 0; contain: size; min-height: 360px; }
+  .xy-orders-card .xy-list { flex: 1; min-height: 0; max-height: none; }
   .xy-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
 }
