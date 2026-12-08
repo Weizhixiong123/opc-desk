@@ -1,0 +1,19 @@
+const test = require('node:test');
+const assert = require('node:assert');
+process.env.DB_FILE = ':memory:';
+const { autoTag } = require('../lib/xianyu');
+
+test('早餐：标题写了早餐，或规格里有早餐菜品', () => {
+  assert.equal(autoTag('麦当劳早餐代下单猪柳鸡扒 高达芝士蛋堡+小豆浆/小咖啡'), '早餐');
+  assert.equal(autoTag('【秒发货】麦当劳代下三件套 猪柳麦满分+薯饼'), '早餐');
+});
+
+test('正餐：套餐和正餐菜品', () => {
+  assert.equal(autoTag('【秒发货】麦当劳代下三件套 四件套-板烧堡+麦香鸡/卷+小薯+饮品'), '正餐');
+  assert.equal(autoTag('【秒发货】麦当劳代下三件套 麦辣鸡腿堡(单堡)'), '正餐');
+  assert.equal(autoTag('麦当劳三件套四件套麦辣鸡 单堡-双层吉士汉堡'), '正餐');
+});
+
+test('都不沾边的还是未分类', () => {
+  assert.equal(autoTag('星巴克券 大杯拿铁'), '未分类');
+});
