@@ -17,3 +17,18 @@ test('正餐：套餐和正餐菜品', () => {
 test('都不沾边的还是未分类', () => {
   assert.equal(autoTag('星巴克券 大杯拿铁'), '未分类');
 });
+
+test('超级擦亮：保存、从利润里扣、填 0 清除', () => {
+  const { setPromo, overview, monthReport } = require('../lib/xianyu');
+  const today = '2026-12-08';
+  assert.deepEqual(setPromo({ date: today, amount: '5.5' }), { ok: true, date: today, amount: 550 });
+  assert.equal(monthReport('2026-12').promo[today], 550);
+  const o = overview(today);
+  assert.equal(o.today.promo, 550);
+  assert.equal(o.today.profit, -550);
+  assert.equal(o.month.promo, 550);
+  setPromo({ date: today, amount: '0' });
+  assert.equal(monthReport('2026-12').promo[today], undefined);
+  assert.throws(() => setPromo({ date: '2026-13-01', amount: '1' }));
+  assert.throws(() => setPromo({ date: today, amount: 'abc' }));
+});

@@ -1001,6 +1001,13 @@ function addUp(rows) {
   return t;
 }
 const valid = (rows) => rows.filter((o) => !o.full_refund);
+// 超级擦亮花费按天记，只扣在月合计和每天利润上（分不到具体商品）
+function withPromo(t, promo) {
+  t.promo = promo || 0;
+  t.profit -= t.promo;
+  return t;
+}
+const promoOn = (d) => xy.data?.promo?.[d] || 0;
 function countByTag(rows) {
   const m = {};
   for (const o of rows) m[o.tag] = (m[o.tag] || 0) + 1;
@@ -1146,7 +1153,7 @@ async function loadXianyu() {
   if (period !== state.period || seller !== xy.seller || state.view !== 'xianyu') return;
   if (xy.day && xy.day.slice(0, 7) !== period) xy.day = '';
   xy.data = d;
-  const t = addUp(d.orders);
+  const t = withPromo(addUp(d.orders), Object.values(d.promo || {}).reduce((s, v) => s + v, 0));
   setHead(`${monthText(period)}${seller ? ` · ${seller}` : ''}，${t.orders} 单${t.refunds ? `（全额退款 ${t.refunds} 单）` : ''}，利润率 ${marginText(t)}`);
   $('#xy-profit').textContent = signed(t.profit);
   $('#xy-profit').closest('.sum-cell').classList.toggle('neg', t.profit < 0);
@@ -1156,6 +1163,8 @@ async function loadXianyu() {
   $('#xy-pending-sub').textContent = p.orders ? `${p.orders} 单${p.waiting ? ` · 待发货 ${p.waiting}` : ''}` : '全部已签收';
   $('#xy-cost-label').textContent = t.fee ? '成本 + 手续费' : '成本';
   $('#xy-cost').textContent = money(t.cost + t.fee);
+  $('#xy-promo').textContent = money(t.promo);
+  $('#xy-promo-sub').textContent = t.promo && t.orders ? `每单 ${money(Math.round(t.promo / t.orders))}` : t.promo ? '' : '还没记';
   $('#xy-orders').textContent = String(t.orders);
   $('#xy-orders-sub').textContent = `${t.quantity} 件${t.refunds ? ` · 退 ${t.refunds} 单` : ''}`;
   $('#xy-margin').textContent = marginText(t);
@@ -1240,7 +1249,7 @@ function renderXyDaily() {
     renderXyDaily();
     renderXyOrders();
   };
-  const stats = days.map((d) => ({ d, rows: byDay.get(d), t: addUp(byDay.get(d)), counts: countByTag(valid(byDay.get(d))) }));
+  const stats = days.map((d) => ({ d, rows: byDay.get(d), t: withPromo(addUp(byDay.get(d)), promoOn(d)), counts: countByTag(valid(byDay.get(d))) }));
   const head = (s) => `${dayText(s.d)} ${weekday(s.d)}`;
   drawBars(
     $('#xy-daily'),
@@ -1256,7 +1265,12 @@ function renderXyDaily() {
     stats.map((s, i) => ({
       tick: tick(i),
       segs: [{ cls: s.t.profit < 0 ? 'loss' : 'inc', v: s.t.profit }],
-      tip: s.d > state.today ? '' : tipHtml(head(s), [['', '销售额', money(s.t.revenue)], ['', '成本', money(s.t.cost + s.t.fee)], ['', '利润', signed(s.t.profit)]]),
+      tip: s.d > state.today ? '' : tipHtml(head(s), [
+        ['', '销售额', money(s.t.revenue)],
+        ['', '成本', money(s.t.cost + s.t.fee)],
+        ...(s.t.promo ? [['', '超级擦亮', money(s.t.promo)], ...(s.t.orders ? [['', '每单擦亮', money(Math.round(s.t.promo / s.t.orders))]] : [])] : []),
+        ['', '利润', signed(s.t.profit)],
+      ]),
     })),
     { sel, onPick: pick, yFmt: (v) => `${v < 0 ? '-' : ''}${whole(v)}` },
   );
@@ -1427,6 +1441,7 @@ function renderXyOrders() {
   const base = xy.data.orders.filter((o) => !xy.day || o.date === xy.day);
   $('#xy-day-chip').hidden = !xy.day;
   $('#xy-day-chip-text').textContent = xy.day ? `只看 ${dayText(xy.day)}` : '';
+  renderPromoBar();
   if (!XY_FILTERS.some(([k, , f]) => k === xy.filter && (k === 'all' || base.some(f)))) xy.filter = 'all';
   $('#xy-filter').innerHTML = XY_FILTERS.map(([k, name, f]) => [k, name, base.filter(f).length])
     .filter(([k, , n]) => k === 'all' || n)
@@ -1436,12 +1451,51 @@ function renderXyOrders() {
   const rows = base.filter(f);
   if (xy.filter === 'loss') rows.sort((a, b) => a.profit - b.profit);
   const LIMIT = 200;
-  let html = rows.slice(0, LIMIT).map((o) => xyRow(o.name, orderSub(o), o.profit)).join('');
+  let html = rows.slice(0, LIMIT).map((o) => xyRow(o.spec || o.name, orderSub(o), o.profit)).join('');
   if (rows.length > LIMIT) html += `<p class="hint">只显示最近 ${LIMIT} 单，共 ${rows.length} 单；点上面的柱子按天看。</p>`;
   if (xy.filter === 'missing') html = `<p class="hint">这些单没查到卡密成本（可能是手动发货），利润里成本按 0 算，偏高。</p>${html}`;
   if (xy.filter === 'refund') html = `<p class="hint">全额退款的单成本按 0 算（卡一般没被用掉）。如果买家其实已经用了卡，这里会少算亏损，可以抽查一下。</p>${html}`;
   $('#xy-orders-list').innerHTML = html || `<p class="empty">${xy.day ? '这天没有订单。' : `${monthText(state.period)}没有订单。`}</p>`;
 }
+// 选了哪天就记哪天；没选时记今天（看的是本月才行）
+const promoDay = () => xy.day || (state.today.slice(0, 7) === state.period ? state.today : '');
+function renderPromoBar() {
+  const d = promoDay();
+  const bar = $('#xy-promo-bar');
+  if (!d) {
+    bar.innerHTML = '<span>点上面的柱子选一天，记那天的超级擦亮花费</span>';
+    return;
+  }
+  const amt = promoOn(d);
+  const n = valid(xy.data.orders.filter((o) => o.date === d)).length;
+  const label = d === state.today ? '今天' : dayText(d);
+  const text = amt
+    ? `${label}超级擦亮 <b class="n">${money(amt)}</b>${n ? `，${n} 单，每单 <b class="n">${money(Math.round(amt / n))}</b>` : '，还没出单'}`
+    : `${label}还没记超级擦亮花费`;
+  bar.innerHTML = `<span>${text}</span><button class="link-text" id="xy-promo-edit">${amt ? '修改' : '记一笔'}</button>`;
+}
+$('#xy-promo-bar').addEventListener('click', async (e) => {
+  if (!e.target.closest('#xy-promo-edit')) return;
+  const d = promoDay();
+  const cur = promoOn(d);
+  const v = await ask({
+    title: `${dayText(d)}超级擦亮花费`,
+    text: '会从当天利润里扣掉，并按当天单数算每单花费。填 0 表示清除。',
+    label: '金额（元）',
+    value: cur ? (cur / 100).toFixed(2).replace(/\.00$/, '') : '',
+    okText: '保存',
+    maxLength: 10,
+  });
+  if (v === null) return;
+  try {
+    await api('/xianyu/promo', { method: 'PUT', body: { date: d, amount: v } });
+  } catch (err) {
+    return toast(err.message);
+  }
+  toast(Number(v) ? '已保存擦亮花费' : '已清除擦亮花费');
+  loadXianyu();
+});
+
 $('#xy-filter').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-filter]');
   if (!b) return;

@@ -541,7 +541,7 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
   .sum-cell { border-top: 0; }
   .sum-cell + .sum-cell { border-left: 1px solid var(--soft-2); }
   .sum-cell.net { grid-column: auto; }
-  .xy-view .sum-strip { grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr 1fr; }
+  .xy-view .sum-strip { grid-template-columns: 1.3fr repeat(6, minmax(0, 1fr)); }
   .xy-view .sum-cell:nth-child(4) { border-left: 1px solid var(--soft-2); }
   .lsum .mid { font-size: 22px; }
   .day { min-height: 76px; padding: 7px 10px 6px; border-radius: 10px; }
@@ -806,6 +806,11 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 .xy-top { display: contents; }
 .xy-orders-card { order: 99; }
 #xy-filter:empty { display: none; }
+/* 订单明细上方：选中那天的超级擦亮花费和每单分摊 */
+.xy-promo-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--soft); font-size: 13px; color: var(--muted); }
+.xy-promo-bar > span { flex: 1; min-width: 0; }
+.xy-promo-bar b { color: var(--ink); font-weight: 700; }
+.xy-promo-bar:empty { display: none; }
 .card-head .hint { margin: 0; }
 
 @media (min-width: 1100px) {
