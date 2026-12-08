@@ -265,7 +265,7 @@ function setHead(sub) {
     ledger: '收支日历',
     entries: '流水明细',
     categories: '分类',
-    xianyu: '闲鱼利润',
+    xianyu: '闲鱼店铺',
     settings: '设置',
   };
   $('#head-title').textContent = titles[state.view];
@@ -961,7 +961,7 @@ function renderDay() {
 }
 $('#day-add').addEventListener('click', () => openSheet(null, { date: state.selDay }));
 
-// ---- 闲鱼利润 ----
+// ---- 闲鱼店铺 ----
 // 数据全部来自闲管家：服务器定时同步订单和卡密成本；利润 = 实付 − 退款 − 卡密成本 − 手续费
 // 这里拿到本月每一单，按天、时段、星期、商品编号、早餐/正餐在浏览器里汇总画图
 const xy = { data: null, seller: '', day: '', hourMode: 'all', rankSort: 'orders', filter: 'all' };
@@ -1019,7 +1019,7 @@ function orderSub(o) {
   if (xy.data?.sellers.length > 1 && !xy.seller) parts.push(o.seller);
   if (o.full_refund) parts.push(`全额退款 ${yuan(o.refunded)}，成本按 0 算`);
   else {
-    parts.push(`收 ${yuan(o.revenue)} / 本 ${o.cost_missing ? '缺' : yuan(o.cost)}`);
+    parts.push(`售 ${yuan(o.revenue)} / 本 ${o.cost_missing ? '缺' : yuan(o.cost)}`);
     if (o.refunded > 0) parts.push(`部分退款 ${yuan(o.refunded)}`);
   }
   if (REFUND[o.refund_status]) parts.push(REFUND[o.refund_status]);
@@ -1149,6 +1149,9 @@ async function loadXianyu() {
   $('#xy-profit').textContent = signed(t.profit);
   $('#xy-profit').closest('.sum-cell').classList.toggle('neg', t.profit < 0);
   $('#xy-revenue').textContent = money(t.revenue);
+  const p = d.pending;
+  $('#xy-pending').textContent = money(p.amount);
+  $('#xy-pending-sub').textContent = p.orders ? `${p.orders} 单${p.waiting ? ` · 待发货 ${p.waiting}` : ''}` : '全部已签收';
   $('#xy-cost-label').textContent = t.fee ? '成本 + 手续费' : '成本';
   $('#xy-cost').textContent = money(t.cost + t.fee);
   $('#xy-orders').textContent = String(t.orders);
@@ -1251,7 +1254,7 @@ function renderXyDaily() {
     stats.map((s, i) => ({
       tick: tick(i),
       segs: [{ cls: s.t.profit < 0 ? 'loss' : 'inc', v: s.t.profit }],
-      tip: s.d > state.today ? '' : tipHtml(head(s), [['', '收入', money(s.t.revenue)], ['', '成本', money(s.t.cost + s.t.fee)], ['', '利润', signed(s.t.profit)]]),
+      tip: s.d > state.today ? '' : tipHtml(head(s), [['', '销售额', money(s.t.revenue)], ['', '成本', money(s.t.cost + s.t.fee)], ['', '利润', signed(s.t.profit)]]),
     })),
     { sel, onPick: pick, yFmt: (v) => `${v < 0 ? '-' : ''}${whole(v)}` },
   );
@@ -1340,7 +1343,7 @@ function renderXyTags() {
       <div class="xy-tag-share"><i class="${tagCls(t.tag)}" style="width:${all.orders ? (t.orders / all.orders) * 100 : 0}%"></i></div>
       <dl>
         <div><dt>订单</dt><dd class="n">${t.orders}</dd></div>
-        <div><dt>收入</dt><dd class="n">${money(t.revenue)}</dd></div>
+        <div><dt>销售额</dt><dd class="n">${money(t.revenue)}</dd></div>
         <div><dt>利润</dt><dd class="n ${t.profit < 0 ? 'neg-text' : ''}">${signed(t.profit)}</dd></div>
         <div><dt>利润率</dt><dd class="n">${marginText(t)}</dd></div>
         <div><dt>客单价</dt><dd class="n">${t.orders ? money(Math.round(t.revenue / t.orders)) : '—'}</dd></div>
@@ -1373,7 +1376,7 @@ function renderXyRank() {
     `<option value=""${g.manual ? '' : ' selected'}>自动（${esc(g.manual ? '按标题' : g.tag)}）</option>` +
     xy.data.tags.map((t) => `<option${g.manual && g.tag === t ? ' selected' : ''}>${t}</option>`).join('');
   $('#xy-rank').innerHTML = list.length
-    ? `<thead><tr><th>#</th><th>编号 / 商品</th><th>分类</th><th class="r">单数</th><th class="r">件数</th><th class="r">收入</th><th class="r">利润</th><th class="r">利润率</th></tr></thead><tbody>${list
+    ? `<thead><tr><th>#</th><th>编号 / 商品</th><th>分类</th><th class="r">单数</th><th class="r">件数</th><th class="r">销售额</th><th class="r">利润</th><th class="r">利润率</th></tr></thead><tbody>${list
         .map(
           (g, i) => `<tr>
         <td class="muted n">${i + 1}</td>

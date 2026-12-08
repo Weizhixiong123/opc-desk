@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f7f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0f1712" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f131b" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="工作台">
   <title>个人工作台</title>
@@ -77,7 +77,7 @@
       <button class="nav" data-view="categories"><svg class="ic"><use href="#i-pie"/></svg>分类</button>
 
       <div class="nav-group">闲鱼</div>
-      <button class="nav" data-view="xianyu"><svg class="ic"><use href="#i-trend"/></svg>闲鱼利润</button>
+      <button class="nav" data-view="xianyu"><svg class="ic"><use href="#i-trend"/></svg>闲鱼店铺</button>
 
       <div class="nav-group">即将上线</div>
       <button class="nav soon" data-soon="项目空间">项目空间</button>
@@ -153,8 +153,8 @@
           </span>
         </button>
 
-        <button class="card xy-home" data-view="xianyu" aria-label="打开闲鱼利润">
-          <span class="month-head"><b>闲鱼利润</b><span class="link-text">查看明细</span></span>
+        <button class="card xy-home" data-view="xianyu" aria-label="打开闲鱼店铺">
+          <span class="month-head"><b>闲鱼店铺</b><span class="link-text">查看明细</span></span>
           <span class="xy-home-body">
             <span><small>今日利润</small><b class="n" id="xyh-today">—</b><small id="xyh-today-sub"></small></span>
             <span><small>本月利润</small><b class="n" id="xyh-month">—</b><small id="xyh-month-sub"></small></span>
@@ -304,12 +304,13 @@
         </div>
       </section>
 
-      <!-- ===== 闲鱼利润 ===== -->
+      <!-- ===== 闲鱼店铺 ===== -->
       <section id="view-xianyu" class="view xy-view" hidden>
         <div class="lsum">
           <div class="sum-strip">
             <div class="sum-cell net"><span>本月利润</span><b class="mid n" id="xy-profit"></b></div>
-            <div class="sum-cell"><span>收入</span><b class="mid n inc" id="xy-revenue"></b></div>
+            <div class="sum-cell"><span>销售额</span><b class="mid n inc" id="xy-revenue"></b></div>
+            <div class="sum-cell" title="已付款、买家还没签收的单（不分月份），签收后自动减掉"><span>未签收</span><b class="mid n" id="xy-pending"></b><small class="sum-sub" id="xy-pending-sub"></small></div>
             <div class="sum-cell"><span id="xy-cost-label">成本</span><b class="mid n" id="xy-cost"></b></div>
             <div class="sum-cell"><span>订单</span><b class="mid n" id="xy-orders"></b><small class="sum-sub" id="xy-orders-sub"></small></div>
             <div class="sum-cell"><span>利润率</span><b class="mid n" id="xy-margin"></b><small class="sum-sub" id="xy-aov"></small></div>
@@ -352,28 +353,29 @@
             <span class="legend xy-legend" data-legend></span>
           </div>
           <div class="card">
-            <h2>早餐 / 正餐对比</h2>
-            <div class="xy-tags" id="xy-tag-compare"></div>
-            <p class="hint">分类按商品编号来，在下面「商品编号排行」里可以改。</p>
+            <h2>星期分布</h2>
+            <p class="xy-callout" id="xy-week-note"></p>
+            <div class="xy-chart" id="xy-weekdays" data-h="190"></div>
+            <span class="legend xy-legend" data-legend></span>
           </div>
         </div>
 
-        <div class="xy-grid">
-          <div class="card">
-            <div class="row-between card-head wrap">
-              <h2>商品编号排行</h2>
-              <div class="seg small" id="xy-rank-sort">
-                <button data-sort="orders" class="on">按单数</button><button data-sort="profit">按利润</button><button data-sort="margin">按利润率</button>
-              </div>
+        <div class="card">
+          <div class="row-between card-head wrap">
+            <h2>早餐 / 正餐对比</h2>
+            <p class="hint">分类按商品编号来，在下面「商品编号排行」里可以改。</p>
+          </div>
+          <div class="xy-tags" id="xy-tag-compare"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between card-head wrap">
+            <h2>商品编号排行</h2>
+            <div class="seg small" id="xy-rank-sort">
+              <button data-sort="orders" class="on">按单数</button><button data-sort="profit">按利润</button><button data-sort="margin">按利润率</button>
             </div>
-            <div class="xy-table-wrap"><table class="xy-table" id="xy-rank"></table></div>
           </div>
-          <div class="card">
-            <h2>星期分布</h2>
-            <p class="xy-callout" id="xy-week-note"></p>
-            <div class="xy-chart" id="xy-weekdays" data-h="170"></div>
-            <span class="legend xy-legend" data-legend></span>
-          </div>
+          <div class="xy-table-wrap"><table class="xy-table" id="xy-rank"></table></div>
         </div>
 
         <div class="card">
