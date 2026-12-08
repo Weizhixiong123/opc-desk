@@ -1064,15 +1064,17 @@ function drawBars(el, cols, { yFmt = (v) => String(v), sel = -1, onPick } = {}) 
     hi = Math.max(hi, pos);
     lo = Math.min(lo, neg);
   }
+  // 上下各自取个整数边界；刻度用同一个步长（1、2、5 × 10ⁿ），再补上两头的边界，离得太近（<22px）的不标，正负悬殊时也不会挤在一起
   hi = niceMax(hi);
   lo = lo < 0 ? -niceMax(-lo) : 0;
   const y = (v) => padT + ((hi - v) / (hi - lo)) * plotH;
-  const slot = plotW / cols.length;
-  const bw = Math.max(2, Math.min(28, slot * 0.66));
-  let g = '';
-  let hits = '';
-  // 网格：0、一半、最大（有负数时再加最小）
-  for (const v of [...new Set([0, hi / 2, hi, lo])].filter(Number.isInteger)) {
+  const raw = Math.max(1, (hi - lo) / Math.max(2, Math.min(4, Math.floor(plotH / 30))));
+  const p10 = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * p10).find((m) => m >= raw);
+  const ticks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  for (const v of [hi, lo]) if (ticks.every((t) => Math.abs(y(t) - y(v)) >= 22)) ticks.push(v);
+  for (const v of ticks) {
     g += svgNS('line', { class: v === 0 ? 'base' : 'grid', x1: padL, x2: W - padR, y1: y(v), y2: y(v) });
     g += svgNS('text', { class: 'tick', x: padL - 6, y: y(v) + 4, 'text-anchor': 'end' }, esc(yFmt(v)));
   }
