@@ -1382,7 +1382,7 @@ function renderXyRank() {
   const groups = new Map();
   for (const o of xy.data.orders) {
     const key = o.code || `（无编号）${o.name}`;
-    if (!groups.has(key)) groups.set(key, { code: o.code, name: o.name, tag: o.tag, manual: o.tag_manual, rows: [] });
+    if (!groups.has(key)) groups.set(key, { code: o.code, name: o.spec || o.name, tag: o.tag, manual: o.tag_manual, rows: [] });
     groups.get(key).rows.push(o);
   }
   const list = [...groups.values()].map((g) => ({ ...g, ...addUp(g.rows) }));
