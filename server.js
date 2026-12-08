@@ -117,6 +117,7 @@ async function handleApi(req, res, route, url) {
   if (route === '/api/xianyu' && m === 'GET') return sendJson(res, 200, xianyu.monthReport(url.searchParams.get('month') || today().slice(0, 7)));
   if (route === '/api/xianyu/overview' && m === 'GET') return sendJson(res, 200, xianyu.overview(today()));
   if (route === '/api/xianyu/sync' && m === 'POST') return sendJson(res, 200, xianyu.triggerSync());
+  if (route === '/api/xianyu/debug' && m === 'GET') return sendJson(res, 200, await xianyu.debugOrder(url.searchParams.get('order_no')));
 
   if (route === '/api/settings') {
     if (m === 'GET') return sendJson(res, 200, desk.getSettings());
