@@ -1170,7 +1170,9 @@ async function loadXianyu() {
   $('#xy-cost-label').textContent = t.fee ? '成本 + 手续费' : '成本';
   $('#xy-cost').textContent = money(t.cost + t.fee);
   $('#xy-promo').textContent = money(t.promo);
-  $('#xy-promo-sub').textContent = t.promo && t.orders ? `每单 ${money(Math.round(t.promo / t.orders))}` : t.promo ? '' : '还没记';
+  // 每单擦亮按所有成交摊，全额退款的单也算
+  const allOrders = t.orders + t.refunds;
+  $('#xy-promo-sub').textContent = t.promo && allOrders ? `每单 ${money(Math.round(t.promo / allOrders))}` : t.promo ? '' : '还没记';
   $('#xy-orders').textContent = String(t.orders);
   $('#xy-orders-sub').textContent = `${t.quantity} 件${t.refunds ? ` · 退 ${t.refunds} 单` : ''}`;
   $('#xy-margin').textContent = marginText(t);
@@ -1274,7 +1276,7 @@ function renderXyDaily() {
       tip: s.d > state.today ? '' : tipHtml(head(s), [
         ['', '销售额', money(s.t.revenue)],
         ['', '成本', money(s.t.cost + s.t.fee)],
-        ...(s.t.promo ? [['', '超级擦亮', money(s.t.promo)], ...(s.t.orders ? [['', '每单擦亮', money(Math.round(s.t.promo / s.t.orders))]] : [])] : []),
+        ...(s.t.promo ? [['', '超级擦亮', money(s.t.promo)], ...(s.t.orders + s.t.refunds ? [['', '每单擦亮', money(Math.round(s.t.promo / (s.t.orders + s.t.refunds)))]] : [])] : []),
         ['', '利润', signed(s.t.profit)],
       ]),
     })),
@@ -1473,10 +1475,12 @@ function renderPromoBar() {
     return;
   }
   const amt = promoOn(d);
-  const n = valid(xy.data.orders.filter((o) => o.date === d)).length;
+  const dayRows = xy.data.orders.filter((o) => o.date === d);
+  const n = dayRows.length; // 含全额退款
+  const refunds = dayRows.filter((o) => o.full_refund).length;
   const label = d === state.today ? '今天' : dayText(d);
   const text = amt
-    ? `${label}超级擦亮 <b class="n">${money(amt)}</b>${n ? `，${n} 单，每单 <b class="n">${money(Math.round(amt / n))}</b>` : '，还没出单'}`
+    ? `${label}超级擦亮 <b class="n">${money(amt)}</b>${n ? `，${n} 单${refunds ? `（含全额退款 ${refunds} 单）` : ''}，每单 <b class="n">${money(Math.round(amt / n))}</b>` : '，还没出单'}`
     : `${label}还没记超级擦亮花费`;
   bar.innerHTML = `<span>${text}</span><button class="link-text" id="xy-promo-edit">${amt ? '修改' : '记一笔'}</button>`;
 }
