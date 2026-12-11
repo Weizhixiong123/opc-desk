@@ -690,7 +690,7 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 /* 确认 / 输入弹窗：叠在其他弹窗上面 */
 .modal.ask { z-index: 70; }
 .ask-dialog { max-width: 400px; gap: 12px; }
-.ask-text { margin: -4px 0 0; font-size: 14px; color: var(--muted); line-height: 1.6; }
+.ask-text { margin: -4px 0 0; font-size: 14px; color: var(--muted); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .ask-text:empty { display: none; }
 .ask-label { font-weight: 500; }
 .ask-dialog .err:empty { display: none; }
@@ -800,6 +800,8 @@ button.link-text:hover, .month-card:hover .link-text { text-decoration: underlin
 .row-ic.loss { background: var(--red-soft); color: var(--red); }
 .xy-list .row-item:last-child { border-bottom: 0; }
 .xy-list .row-main:hover b { text-decoration: none; }
+.xy-list button.row-main { border-radius: var(--radius-sm); margin: -4px -6px; padding: 4px 6px; }
+.xy-list button.row-main:hover { background: var(--soft); }
 .xy-list { max-height: 520px; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
 .xy-list .row-text small { line-height: 1.5; }
 /* 手机、平板：订单明细排到页面最后，不夹在图表中间 */

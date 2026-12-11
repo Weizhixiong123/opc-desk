@@ -95,8 +95,10 @@ function replay(el, cls = 'swap') {
 
 // 工作台自己的确认 / 输入弹窗。value 为 null 时只确认，返回 true/false；否则返回填的文字，取消返回 null
 let askDone = null;
-function ask({ title, text = '', label = '', value = null, okText = '确定', danger = false, maxLength = 20 }) {
+let askAllowEmpty = false;
+function ask({ title, text = '', label = '', value = null, okText = '确定', danger = false, maxLength = 20, allowEmpty = false }) {
   const input = value !== null;
+  askAllowEmpty = allowEmpty;
   $('#ask-title').textContent = title;
   $('#ask-text').textContent = text;
   $('#ask-field').hidden = !input;
@@ -125,7 +127,7 @@ function ask({ title, text = '', label = '', value = null, okText = '确定', da
 }
 $('#ask-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!$('#ask-field').hidden && !$('#ask-input').value.trim()) {
+  if (!$('#ask-field').hidden && !askAllowEmpty && !$('#ask-input').value.trim()) {
     $('#ask-err').textContent = '不能为空';
     return;
   }
@@ -1013,13 +1015,14 @@ function countByTag(rows) {
   for (const o of rows) m[o.tag] = (m[o.tag] || 0) + 1;
   return m;
 }
-function xyRow(title, sub, amount) {
+function xyRow(title, sub, amount, orderNo = '') {
   const up = amount >= 0;
-  return `<div class="row-item"><div class="row-main">
+  const main = orderNo ? `<button class="row-main" data-order="${esc(orderNo)}" title="订单号 ${esc(orderNo)}，点击填写成本">` : '<div class="row-main">';
+  return `<div class="row-item">${main}
     <span class="row-ic ${up ? 'inc' : 'loss'}">${icon(up ? 'up' : 'down')}</span>
     <span class="row-text"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
     <span class="row-amt n ${up ? 'inc' : 'neg-text'}">${signed(amount)}</span>
-  </div></div>`;
+  ${orderNo ? '</button>' : '</div>'}</div>`;
 }
 const STATUS = { 12: '待发货', 21: '已发货', 22: '已完成', 23: '已退款', 24: '已关闭' };
 const REFUND = { 1: '退款待处理', 2: '待买家退货', 3: '待收退货', 4: '退款关闭', 6: '已拒绝退款', 8: '待确认退货地址' };
@@ -1028,7 +1031,7 @@ function orderSub(o) {
   if (xy.data?.sellers.length > 1 && !xy.seller) parts.push(o.seller);
   if (o.full_refund) parts.push(`全额退款 ${yuan(o.refunded)}，成本按 0 算`);
   else {
-    parts.push(`售 ${yuan(o.revenue)} / 本 ${o.cost_missing ? '缺' : yuan(o.cost)}`);
+    parts.push(`售 ${yuan(o.revenue)} / 本 ${o.cost_missing ? '缺' : yuan(o.cost)}${o.cost_manual ? '（手填）' : ''}`);
     if (o.refunded > 0) parts.push(`部分退款 ${yuan(o.refunded)}`);
   }
   if (REFUND[o.refund_status]) parts.push(REFUND[o.refund_status]);
@@ -1459,9 +1462,9 @@ function renderXyOrders() {
   const rows = base.filter(f);
   if (xy.filter === 'loss') rows.sort((a, b) => a.profit - b.profit);
   const LIMIT = 200;
-  let html = rows.slice(0, LIMIT).map((o) => xyRow(o.spec || o.name, orderSub(o), o.profit)).join('');
+  let html = rows.slice(0, LIMIT).map((o) => xyRow(o.spec || o.name, orderSub(o), o.profit, o.order_no)).join('');
   if (rows.length > LIMIT) html += `<p class="hint">只显示最近 ${LIMIT} 单，共 ${rows.length} 单；点上面的柱子按天看。</p>`;
-  if (xy.filter === 'missing') html = `<p class="hint">这些单没查到卡密成本（可能是手动发货），利润里成本按 0 算，偏高。</p>${html}`;
+  if (xy.filter === 'missing') html = `<p class="hint">这些单没查到卡密成本（可能是手动发货），利润里成本按 0 算，偏高。点一下订单，按订单号核对后填上实际成本。</p>${html}`;
   if (xy.filter === 'refund') html = `<p class="hint">全额退款的单成本按 0 算（卡一般没被用掉）。如果买家其实已经用了卡，这里会少算亏损，可以抽查一下。</p>${html}`;
   $('#xy-orders-list').innerHTML = html || `<p class="empty">${xy.day ? '这天没有订单。' : `${monthText(state.period)}没有订单。`}</p>`;
 }
@@ -1503,6 +1506,32 @@ $('#xy-promo-bar').addEventListener('click', async (e) => {
     return toast(err.message);
   }
   toast(Number(v) ? '已保存擦亮花费' : '已清除擦亮花费');
+  loadXianyu();
+});
+
+// 点订单：手动填成本（闲管家发货失败、自己手动发的单）
+$('#xy-orders-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-order]');
+  if (!b) return;
+  const o = xy.data.orders.find((r) => r.order_no === b.dataset.order);
+  if (!o) return;
+  const cur = o.cost_missing ? '' : (o.cost / 100).toFixed(2).replace(/\.00$/, '');
+  const v = await ask({
+    title: '填写这单的成本',
+    text: `订单号 ${o.order_no}\n${o.spec || o.name}，售 ${yuan(o.revenue)}。\n手动发货的单填实际花的钱，以后同步不会覆盖；清空再保存表示恢复成「缺成本」。`,
+    label: '成本（元）',
+    value: cur,
+    okText: '保存',
+    maxLength: 10,
+    allowEmpty: true,
+  });
+  if (v === null) return;
+  try {
+    await api('/xianyu/cost', { method: 'PUT', body: { order_no: o.order_no, cost: v } });
+  } catch (err) {
+    return toast(err.message);
+  }
+  toast(v === '' ? '已清除手填成本' : '已保存成本');
   loadXianyu();
 });
 

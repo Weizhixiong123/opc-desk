@@ -32,3 +32,18 @@ test('超级擦亮：保存、从利润里扣、填 0 清除', () => {
   assert.throws(() => setPromo({ date: '2026-13-01', amount: '1' }));
   assert.throws(() => setPromo({ date: today, amount: 'abc' }));
 });
+
+test('手填成本：保存后不再缺成本，清空恢复缺成本', () => {
+  const { setOrderCost, monthReport } = require('../lib/xianyu');
+  const { db } = require('../lib/db');
+  db.prepare(`INSERT INTO xy_orders (order_no, order_status, pay_time, date, hour, weekday, paid, synced_at) VALUES ('T1', 21, 1796700000, '2026-12-10', 15, 4, 2238, 0)`).run();
+  const get = () => monthReport('2026-12').orders.find((o) => o.order_no === 'T1');
+  assert.equal(get().cost_missing, true);
+  setOrderCost({ order_no: 'T1', cost: '19.5' });
+  assert.equal(get().cost, 1950);
+  assert.equal(get().cost_manual, true);
+  assert.equal(get().cost_missing, false);
+  setOrderCost({ order_no: 'T1', cost: '' });
+  assert.equal(get().cost_missing, true);
+  assert.throws(() => setOrderCost({ order_no: 'NOPE', cost: '1' }));
+});
